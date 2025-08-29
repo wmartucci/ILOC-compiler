@@ -21,16 +21,19 @@ int main(int argc, char **argv) {
   // Option character
   int c;
 
-  // Argument index
+  // Option variables
   extern int optind;
+  extern int optopt;
+  // Suppress getopt error messages
+  opterr = 0;
 
   // Option flags
   //   bool scan_flag = false;
   //   bool parse_flag = false;
   //   bool read_flag = false;
 
-  /* Tracks the number of indicated options. Used to show an error if the user
-   includes more than 1. */
+  // /* Tracks the number of indicated options. Used to show an error if the user
+  //  includes more than 1. */
   //   int num_active_opts = 0;
 
   while ((c = getopt(argc, argv, "hspr")) != -1) {
@@ -38,6 +41,22 @@ int main(int argc, char **argv) {
     case 'h':
       print_usage();
       break;
+
+    // case 's':
+    //   scan_flag = true;
+    //   num_active_opts++;
+      
+    // case 'p':
+    //   parse_flag = true;
+    //   num_active_opts++;
+
+    // case 'r':
+    //   read_flag = true;
+    //   num_active_opts++;
+
+    case '?':
+      fprintf(stderr, "ERROR: Command line argument '%c' not recognized.\n", optopt);
+      print_usage();
     }
   }
 
