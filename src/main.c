@@ -3,6 +3,32 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+// Opcode indices
+#define LOAD 0
+#define STORE 1
+#define LOADI 2
+#define ADD 3
+#define SUB 4
+#define MULT 5
+#define LSHIFT 6
+#define RSHIFT 7
+#define OUTPUT 8
+#define NOP 9
+
+// Syntactic category indices
+#define C_MEMOP 0
+#define C_LOADI 1
+#define C_ARITHOP 2
+#define C_OUTPUT 3
+#define C_NOP 4
+#define C_CONSTANT 5
+#define C_REGISTER 6
+#define C_COMMA 7
+#define C_INTO 8
+#define C_EOF 9
+#define C_EOL 10
+
+// Error state for automaton
 #define ERROR 45
 
 void print_usage();
@@ -10,6 +36,15 @@ int scan_input(FILE *input);
 void parse_input();
 void read_input();
 
+// Opcodes
+char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
+                     "mult", "lshift", "rshift", "output", "nop"};
+// Syntactic categories
+char *categories[11] = {"MEMOP", "LOADI",    "ARITHOP",  "OUTPUT",
+                        "NOP",   "CONSTANT", "REGISTER", "COMMA",
+                        "INTO",  "EOF",      "EOL"};
+
+// Transition states: trans[state][char]
 int trans[46][256] = {
     // s0
     {ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR,
@@ -1254,6 +1289,14 @@ int trans[46][256] = {
      ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR, ERROR,
      ERROR, ERROR, ERROR, ERROR, ERROR, ERROR}};
 
+// Bit vector of accepting states
+bool accept[46] = {false, false, false, false, false, true,  false, true,
+                   false, false, false, true,  true,  false, false, false,
+                   false, false, true,  false, false, false, false, false,
+                   true,  false, false, true,  false, false, false, false,
+                   false, true,  false, true,  true,  true,  true,  false,
+                   false, true,  false, false, false, false};
+
 int main(int argc, char **argv) {
   // Option character
   int c;
@@ -1358,14 +1401,33 @@ int main(int argc, char **argv) {
 }
 
 int scan_input(FILE *input) {
-  char *line = malloc(1024 * sizeof(char));
+  // Initialize line buffer
+  char *line = calloc(1024, sizeof(char));
   if (line == NULL)
     return -1;
+
+  char c;
+  int idx = 0;
+  int state = 0;
+  unsigned int line_num = 1;
 
   size_t size = 0;
   ssize_t nread;
 
-  if ((nread = getline(&line, &size, input)) != -1) {
+  while (state != ERROR) {
+    if ((c = line[idx++]) == '\0') {
+      // Reset current char index
+      idx = 0;
+
+      // Get next line if we hit NUL terminator
+      if ((nread = getline(&line, &size, input)) != -1) {
+        if (!feof(input)) {
+          return -1;
+        }
+        printf("%u: < ENDFILE, \"\" >\n", line_num);
+        return 0;
+      }
+    }
   }
 
   return 0;
