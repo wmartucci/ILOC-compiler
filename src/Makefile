@@ -15,5 +15,5 @@ ${OBJ}: main.c
 clean:
 	${RM} *.o ${EXEC} core.[1-9]*
 
-format:
+f:
 	clang-format -i -style=file *.c
