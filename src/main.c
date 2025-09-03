@@ -1,15 +1,17 @@
+#include <ctype.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <ctype.h>
 
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
   (fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.", line_num,        \
            prefix, c))
-#define ERR_OPCODE_SPACE(line_num, opcode_num) (printf("ERROR %d: Opcode \"%s\" must be followed by whitespace.\n", line_num, opcodes[opcode_num]))
-
-#define PRINT_TOKEN(line_num, cat_num, lexeme) (printf("%u: < %s, \"%s\" >\n", line_num, categories[cat_num], lexeme))
+#define ERR_OPCODE_SPACE(line_num, opcode_num)                                 \
+  (printf("ERROR %d: Opcode \"%s\" must be followed by whitespace.\n",         \
+          line_num, opcodes[opcode_num]))
+#define PRINT_TOKEN(line_num, cat_num, lexeme)                                 \
+  (printf("%u: < %s, \"%s\" >\n", line_num, categories[cat_num], lexeme))
 
 // Opcode indices
 #define LOAD 0
@@ -38,13 +40,6 @@
 
 // Error state for automaton
 #define ERROR 45
-
-struct accepted_state {
-  int category;
-  int opcode;
-  int number;
-  int next_idx;
-};
 
 void print_usage();
 int scan_input(FILE *input);
@@ -168,64 +163,99 @@ int scan_input(FILE *input) {
   if (line == NULL)
     return -1;
 
-  int idx;
-  char c;
-  int line_num = 0;
-  // bool skip_flag = false;
+  int line_num = 1;
 
+  // Read first line into buffer
   ssize_t nread;
+  if ((nread = getline(&line, NULL, input)) == -1) {
+    PRINT_TOKEN(line_num, C_EOF, "");
+    free(line);
+    return 0;
+  }
 
-  while ((nread = getline(&line, NULL, input)) != -1) {
-    // WARNING: NEED A WAY TO EXIST THE INFINITE FOR LOOP AND SKIP TO NEXT LINE
-    // Append \n to line
-    line[nread] = '\n';
-    line[nread + 1] = '\0';
+  // Append \n to line
+  line[nread] = '\n';
+  line[nread + 1] = '\0';
 
-    line_num++;
-    idx = 0;
-    c = line[idx];
-    for (;;) {
-      // "store" & "sub"
-      if (c == 's') {
-        c = line[++idx];
-        if (c == 't') {
-          c = line[++idx];
-          if (c == 'o') {
-            c = line[++idx];
-            if (c == 'r') {
-              c = line[++idx];
-              if (c == 'e') {
-                c = line[++idx];
-                if (isspace(c)) {
-                  PRINT_TOKEN(line_num, C_MEMOP, opcodes[STORE]);
-                  continue;
-                } else {
-                  ERR_OPCODE_SPACE(line_num, STORE);
-                  continue;
-                }
+  // Set up char iteration vars
+  int idx = 0;
+  char c = line[idx++];
+
+  // Outer loop: repeatedly "call" inlined next_token()
+  while (true) {
+    // next_token()
+    switch (c) {
+    // "store" & "sub"
+    case 's': {
+      c = line[idx++];
+      if (c == 't') {
+        c = line[idx++];
+        if (c == 'o') {
+          c = line[idx++];
+          if (c == 'r') {
+            c = line[idx++];
+            if (c == 'e') {
+              c = line[idx++];
+              if (isspace(c)) {
+                PRINT_TOKEN(line_num, C_MEMOP, opcodes[STORE]);
               } else {
-                ERR_INVALID_WORD(line_num, "stor", c);
-                continue;
+                ERR_OPCODE_SPACE(line_num, STORE);
               }
             } else {
-              ERR_INVALID_WORD(line_num, "sto", c);
-              continue;
+              ERR_INVALID_WORD(line_num, "stor", c);
             }
           } else {
-            ERR_INVALID_WORD(line_num, "st", c);
-            continue;
+            ERR_INVALID_WORD(line_num, "sto", c);
+            break;
           }
-        } else if (c == 'u') {
-
         } else {
-          ERR_INVALID_WORD(line_num, "s", c);
-          continue;
+          ERR_INVALID_WORD(line_num, "st", c);
         }
+        // "sub"
+      } else if (c == 'u') {
+        c = line[idx++];
+        if (c == 'b') {
+          c = line[idx++];
+          if (isspace(c)) {
+            PRINT_TOKEN(line_num, C_ARITHOP, opcodes[SUB]);
+          } else {
+            ERR_OPCODE_SPACE(line_num, SUB);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "su", c);
+        }
+      } else {
+        ERR_INVALID_WORD(line_num, "s", c);
       }
+      break;
+    }
+
+    // "\n"
+    case '\n': {
+      PRINT_TOKEN(line_num, C_EOL, "");
+
+      // Get next line
+      if ((nread = getline(&line, NULL, input)) == -1) {
+        PRINT_TOKEN(line_num, C_EOF, "");
+        free(line);
+        return 0;
+      }
+
+      // Append \n to line
+      line[nread] = '\n';
+      line[nread + 1] = '\0';
+
+      // Update char iteration vars
+      idx = 0;
+      c = line[idx++];
+      line_num++;
+      break;
+    }
     }
   }
 
   printf("%u: < %s, \"\" >\n", line_num, categories[C_EOF]);
+  free(line);
   return 0;
 }
 
