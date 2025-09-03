@@ -2,10 +2,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <ctype.h>
 
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
   (fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.", line_num,        \
-           prefix, c, INVALID_WORD_STR))
+           prefix, c))
+#define ERR_OPCODE_SPACE(line_num, opcode_num) (printf("ERROR %d: Opcode \"%s\" must be followed by whitespace.\n", line_num, opcodes[opcode_num]))
+
+#define PRINT_TOKEN(line_num, cat_num, lexeme) (printf("%u: < %s, \"%s\" >\n", line_num, categories[cat_num], lexeme))
 
 // Opcode indices
 #define LOAD 0
@@ -167,27 +171,55 @@ int scan_input(FILE *input) {
   int idx;
   char c;
   int line_num = 0;
+  // bool skip_flag = false;
 
   ssize_t nread;
 
   while ((nread = getline(&line, NULL, input)) != -1) {
+    // WARNING: NEED A WAY TO EXIST THE INFINITE FOR LOOP AND SKIP TO NEXT LINE
     // Append \n to line
     line[nread] = '\n';
     line[nread + 1] = '\0';
 
     line_num++;
-    for (idx = 0;;) {
-      c = line[idx++];
-
+    idx = 0;
+    c = line[idx];
+    for (;;) {
       // "store" & "sub"
       if (c == 's') {
-        c = line[idx++];
+        c = line[++idx];
         if (c == 't') {
-
+          c = line[++idx];
+          if (c == 'o') {
+            c = line[++idx];
+            if (c == 'r') {
+              c = line[++idx];
+              if (c == 'e') {
+                c = line[++idx];
+                if (isspace(c)) {
+                  PRINT_TOKEN(line_num, C_MEMOP, opcodes[STORE]);
+                  continue;
+                } else {
+                  ERR_OPCODE_SPACE(line_num, STORE);
+                  continue;
+                }
+              } else {
+                ERR_INVALID_WORD(line_num, "stor", c);
+                continue;
+              }
+            } else {
+              ERR_INVALID_WORD(line_num, "sto", c);
+              continue;
+            }
+          } else {
+            ERR_INVALID_WORD(line_num, "st", c);
+            continue;
+          }
         } else if (c == 'u') {
 
         } else {
           ERR_INVALID_WORD(line_num, "s", c);
+          continue;
         }
       }
     }
