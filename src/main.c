@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#define NEXT_CHAR(c, line, idx) (c = line[idx++])
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
   do {                                                                         \
     fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.\n", line_num,     \
@@ -19,6 +20,10 @@
   } while (0)
 #define PRINT_TOKEN(line_num, cat_num, lexeme)                                 \
   (printf("%u: < %s, \"%s\" >\n", line_num, categories[cat_num], lexeme))
+#define PRINT_CONSTANT(line_num, n)                                            \
+  (printf("%u: < %s, \"%d\" >\n", line_num, categories[C_CONSTANT], n))
+#define PRINT_REGISTER(line_num, n)                                            \
+  (printf("%u: < %s, \"r%d\" >\n", line_num, categories[C_REGISTER], n))
 
 // Opcode indices
 #define LOAD 0
@@ -31,6 +36,10 @@
 #define RSHIFT 7
 #define OUTPUT 8
 #define NOP 9
+
+// Other token indices
+#define INTO 0
+#define COMMA 1
 
 // Syntactic category indices
 #define C_MEMOP 0
@@ -45,9 +54,6 @@
 #define C_EOF 9
 #define C_EOL 10
 
-// Error state for automaton
-#define ERROR 45
-
 void print_usage();
 int scan_input(FILE *input);
 void parse_input();
@@ -56,6 +62,10 @@ void read_input();
 // Opcodes
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
                      "mult", "lshift", "rshift", "output", "nop"};
+
+// Other tokens
+char *alt_tokens[2] = {"=>", ","};
+
 // Syntactic categories
 char *categories[11] = {"MEMOP", "LOADI",    "ARITHOP",  "OUTPUT",
                         "NOP",   "CONSTANT", "REGISTER", "COMMA",
@@ -178,7 +188,6 @@ int scan_input(FILE *input) {
   ssize_t nread;
   size_t len = 1024;
   if ((nread = getline(&line, &len, input)) == -1) {
-    printf("errno: %d\n", errno);
     PRINT_TOKEN(line_num, C_EOF, "");
     free(line);
     return 0;
@@ -199,20 +208,21 @@ int scan_input(FILE *input) {
     // Blanks & tabs
     case '\t':
     case ' ':
-      c = line[idx++];
+      NEXT_CHAR(c, line, idx);
       break;
 
-    // "store" & "sub"
+    /* "store", "sub" */
     case 's': {
-      c = line[idx++];
+      NEXT_CHAR(c, line, idx);
+      // "store"
       if (c == 't') {
-        c = line[idx++];
+        NEXT_CHAR(c, line, idx);
         if (c == 'o') {
-          c = line[idx++];
+          NEXT_CHAR(c, line, idx);
           if (c == 'r') {
-            c = line[idx++];
+            NEXT_CHAR(c, line, idx);
             if (c == 'e') {
-              c = line[idx++];
+              NEXT_CHAR(c, line, idx);
               if (isspace(c)) {
                 PRINT_TOKEN(line_num, C_MEMOP, opcodes[STORE]);
               } else {
@@ -230,9 +240,9 @@ int scan_input(FILE *input) {
         }
         // "sub"
       } else if (c == 'u') {
-        c = line[idx++];
+        NEXT_CHAR(c, line, idx);
         if (c == 'b') {
-          c = line[idx++];
+          NEXT_CHAR(c, line, idx);
           if (isspace(c)) {
             PRINT_TOKEN(line_num, C_ARITHOP, opcodes[SUB]);
           } else {
@@ -247,9 +257,10 @@ int scan_input(FILE *input) {
       break;
     }
 
-    // "\n"
+    /* "\n" */
     case '\n': {
       PRINT_TOKEN(line_num, C_EOL, "\\n");
+      line_num++;
 
       // Get next line
       if ((nread = getline(&line, &len, input)) == -1) {
@@ -264,12 +275,254 @@ int scan_input(FILE *input) {
 
       // Update char iteration vars
       idx = 0;
-      c = line[idx++];
-      line_num++;
+      NEXT_CHAR(c, line, idx);
       break;
     }
 
+    /* "load", "loadI", "lshift" */
+    case 'l': {
+      NEXT_CHAR(c, line, idx);
+      if (c == 'o') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 'a') {
+          NEXT_CHAR(c, line, idx);
+          if (c == 'd') {
+            NEXT_CHAR(c, line, idx);
+            // "loadI"
+            if (c == 'I') {
+              NEXT_CHAR(c, line, idx);
+              if (isspace(c)) {
+                PRINT_TOKEN(line_num, C_LOADI, opcodes[LOADI]);
+              } else {
+                ERR_OPCODE_SPACE(line_num, LOADI, c);
+              }
+              // "load"
+            } else if (isspace(c)) {
+              PRINT_TOKEN(line_num, C_MEMOP, opcodes[LOAD]);
+            } else {
+              ERR_INVALID_WORD(line_num, "load", c);
+            }
+          } else {
+            ERR_INVALID_WORD(line_num, "loa", c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "lo", c);
+        }
+        // "lshift"
+      } else if (c == 's') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 'h') {
+          NEXT_CHAR(c, line, idx);
+          if (c == 'i') {
+            NEXT_CHAR(c, line, idx);
+            if (c == 'f') {
+              NEXT_CHAR(c, line, idx);
+              if (c == 't') {
+                NEXT_CHAR(c, line, idx);
+                if (isspace(c)) {
+                  PRINT_TOKEN(line_num, C_ARITHOP, opcodes[LSHIFT]);
+                } else {
+                  ERR_OPCODE_SPACE(line_num, LSHIFT, c);
+                }
+              } else {
+                ERR_INVALID_WORD(line_num, "lshif", c);
+              }
+            } else {
+              ERR_INVALID_WORD(line_num, "lshi", c);
+            }
+          } else {
+            ERR_INVALID_WORD(line_num, "lsh", c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "ls", c);
+        }
+      } else {
+        ERR_INVALID_WORD(line_num, "l", c);
+      }
+      break;
+    }
+
+    /* "rshift", register */
+    case 'r': {
+      NEXT_CHAR(c, line, idx);
+      if (c == 's') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 'h') {
+          NEXT_CHAR(c, line, idx);
+          if (c == 'i') {
+            NEXT_CHAR(c, line, idx);
+            if (c == 'f') {
+              NEXT_CHAR(c, line, idx);
+              if (c == 't') {
+                NEXT_CHAR(c, line, idx);
+                if (isspace(c)) {
+                  PRINT_TOKEN(line_num, C_ARITHOP, opcodes[RSHIFT]);
+                } else {
+                  ERR_OPCODE_SPACE(line_num, RSHIFT, c);
+                }
+              } else {
+                ERR_INVALID_WORD(line_num, "rshif", c);
+              }
+            } else {
+              ERR_INVALID_WORD(line_num, "rshi", c);
+            }
+          } else {
+            ERR_INVALID_WORD(line_num, "rsh", c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "rs", c);
+        }
+        // Register
+      } else if (c >= '0' && c <= '9') {
+        int n = (int)(c - '0');
+        NEXT_CHAR(c, line, idx);
+        while (c >= '0' && c <= '9') {
+          n = (10 * n) + (int)(c - '0');
+          NEXT_CHAR(c, line, idx);
+        }
+        PRINT_REGISTER(line_num, n);
+      } else {
+        ERR_INVALID_WORD(line_num, "r", c);
+      }
+      break;
+    }
+
+    /* "mult" */
+    case 'm': {
+      NEXT_CHAR(c, line, idx);
+      if (c == 'u') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 'l') {
+          NEXT_CHAR(c, line, idx);
+          if (c == 't') {
+            NEXT_CHAR(c, line, idx);
+            if (isspace(c)) {
+              PRINT_TOKEN(line_num, C_ARITHOP, opcodes[MULT]);
+            } else {
+              ERR_OPCODE_SPACE(line_num, MULT, c);
+            }
+          } else {
+            ERR_INVALID_WORD(line_num, "mul", c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "mu", c);
+        }
+      } else {
+        ERR_INVALID_WORD(line_num, "m", c);
+      }
+      break;
+    }
+
+    /* "add" */
+    case 'a': {
+      NEXT_CHAR(c, line, idx);
+      if (c == 'd') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 'd') {
+          NEXT_CHAR(c, line, idx);
+          if (isspace(c)) {
+            PRINT_TOKEN(line_num, C_ARITHOP, opcodes[ADD]);
+          } else {
+            ERR_OPCODE_SPACE(line_num, ADD, c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "ad", c);
+        }
+      } else {
+        ERR_INVALID_WORD(line_num, "a", c);
+      }
+      break;
+    }
+
+    /* "nop" */
+    case 'n': {
+      NEXT_CHAR(c, line, idx);
+      if (c == 'o') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 'p') {
+          NEXT_CHAR(c, line, idx);
+          if (isspace(c)) {
+            PRINT_TOKEN(line_num, C_NOP, opcodes[NOP]);
+          } else {
+            ERR_OPCODE_SPACE(line_num, NOP, c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "no", c);
+        }
+      } else {
+        ERR_INVALID_WORD(line_num, "n", c);
+      }
+      break;
+    }
+
+    /* "output" */
+    case 'o': {
+      NEXT_CHAR(c, line, idx);
+      if (c == 'u') {
+        NEXT_CHAR(c, line, idx);
+        if (c == 't') {
+          NEXT_CHAR(c, line, idx);
+          if (c == 'p') {
+            NEXT_CHAR(c, line, idx);
+            if (c == 'u') {
+              NEXT_CHAR(c, line, idx);
+              if (c == 't') {
+                NEXT_CHAR(c, line, idx);
+                if (isspace(c)) {
+                  PRINT_TOKEN(line_num, C_OUTPUT, opcodes[OUTPUT]);
+                } else {
+                  ERR_OPCODE_SPACE(line_num, OUTPUT, c);
+                }
+              } else {
+                ERR_INVALID_WORD(line_num, "outpu", c);
+              }
+            } else {
+              ERR_INVALID_WORD(line_num, "outp", c);
+            }
+          } else {
+            ERR_INVALID_WORD(line_num, "out", c);
+          }
+        } else {
+          ERR_INVALID_WORD(line_num, "ou", c);
+        }
+      } else {
+        ERR_INVALID_WORD(line_num, "o", c);
+      }
+      break;
+    }
+
+    /* "=>" */
+    case '=': {
+      NEXT_CHAR(c, line, idx);
+      if (c == '>') {
+        NEXT_CHAR(c, line, idx);
+        // Not an opcode -> no whitespace required
+        PRINT_TOKEN(line_num, C_INTO, alt_tokens[INTO]);
+      } else {
+        ERR_INVALID_WORD(line_num, "=", c);
+      }
+      break;
+    }
+
+    /* "," */
+    case ',':
+      NEXT_CHAR(c, line, idx);
+      PRINT_TOKEN(line_num, C_COMMA, alt_tokens[COMMA]);
+      break;
+
     default: {
+      /* Constants */
+      if (c >= '0' && c <= '9') {
+        int n = (int)(c - '0');
+        NEXT_CHAR(c, line, idx);
+        while (c >= '0' && c <= '9') {
+          n = (10 * n) + (int)(c - '0');
+          NEXT_CHAR(c, line, idx);
+        }
+        PRINT_CONSTANT(line_num, n);
+      } else {
+        ERR_INVALID_WORD(line_num, "", c);
+      }
     }
     }
   }
