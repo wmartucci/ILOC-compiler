@@ -1,15 +1,22 @@
 #include <ctype.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
-  (fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.", line_num,        \
-           prefix, c))
-#define ERR_OPCODE_SPACE(line_num, opcode_num)                                 \
-  (printf("ERROR %d: Opcode \"%s\" must be followed by whitespace.\n",         \
-          line_num, opcodes[opcode_num]))
+  do {                                                                         \
+    fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.\n", line_num,     \
+            prefix, c);                                                        \
+    c = '\n';                                                                  \
+  } while (0)
+#define ERR_OPCODE_SPACE(line_num, opcode_num, c)                              \
+  do {                                                                         \
+    printf("ERROR %d: opcode \"%s\" must be followed by whitespace.\n",        \
+           line_num, opcodes[opcode_num]);                                     \
+    c = '\n';                                                                  \
+  } while (0)
 #define PRINT_TOKEN(line_num, cat_num, lexeme)                                 \
   (printf("%u: < %s, \"%s\" >\n", line_num, categories[cat_num], lexeme))
 
@@ -52,7 +59,7 @@ char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
 // Syntactic categories
 char *categories[11] = {"MEMOP", "LOADI",    "ARITHOP",  "OUTPUT",
                         "NOP",   "CONSTANT", "REGISTER", "COMMA",
-                        "INTO",  "EOF",      "EOL"};
+                        "INTO",  "ENDFILE",  "NEWLINE"};
 
 int main(int argc, char **argv) {
   // Option character
@@ -146,6 +153,7 @@ int main(int argc, char **argv) {
 
   /* ----- Run appropriate routine ----- */
   if (scan_flag) {
+    scan_input(input);
   }
 
   if (parse_flag) {
@@ -154,6 +162,7 @@ int main(int argc, char **argv) {
   if (read_flag) {
   }
 
+  fclose(input);
   return 0;
 }
 
@@ -167,7 +176,9 @@ int scan_input(FILE *input) {
 
   // Read first line into buffer
   ssize_t nread;
-  if ((nread = getline(&line, NULL, input)) == -1) {
+  size_t len = 1024;
+  if ((nread = getline(&line, &len, input)) == -1) {
+    printf("errno: %d\n", errno);
     PRINT_TOKEN(line_num, C_EOF, "");
     free(line);
     return 0;
@@ -181,10 +192,16 @@ int scan_input(FILE *input) {
   int idx = 0;
   char c = line[idx++];
 
-  // Outer loop: repeatedly "call" inlined next_token()
+  // Repeatedly fetch next token
   while (true) {
-    // next_token()
+    // Build lexeme
     switch (c) {
+    // Blanks & tabs
+    case '\t':
+    case ' ':
+      c = line[idx++];
+      break;
+
     // "store" & "sub"
     case 's': {
       c = line[idx++];
@@ -199,7 +216,7 @@ int scan_input(FILE *input) {
               if (isspace(c)) {
                 PRINT_TOKEN(line_num, C_MEMOP, opcodes[STORE]);
               } else {
-                ERR_OPCODE_SPACE(line_num, STORE);
+                ERR_OPCODE_SPACE(line_num, STORE, c);
               }
             } else {
               ERR_INVALID_WORD(line_num, "stor", c);
@@ -219,7 +236,7 @@ int scan_input(FILE *input) {
           if (isspace(c)) {
             PRINT_TOKEN(line_num, C_ARITHOP, opcodes[SUB]);
           } else {
-            ERR_OPCODE_SPACE(line_num, SUB);
+            ERR_OPCODE_SPACE(line_num, SUB, c);
           }
         } else {
           ERR_INVALID_WORD(line_num, "su", c);
@@ -232,10 +249,10 @@ int scan_input(FILE *input) {
 
     // "\n"
     case '\n': {
-      PRINT_TOKEN(line_num, C_EOL, "");
+      PRINT_TOKEN(line_num, C_EOL, "\\n");
 
       // Get next line
-      if ((nread = getline(&line, NULL, input)) == -1) {
+      if ((nread = getline(&line, &len, input)) == -1) {
         PRINT_TOKEN(line_num, C_EOF, "");
         free(line);
         return 0;
@@ -251,10 +268,12 @@ int scan_input(FILE *input) {
       line_num++;
       break;
     }
+
+    default: {
+    }
     }
   }
 
-  printf("%u: < %s, \"\" >\n", line_num, categories[C_EOF]);
   free(line);
   return 0;
 }
