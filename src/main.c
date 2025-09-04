@@ -257,28 +257,6 @@ int scan_input(FILE *input) {
       break;
     }
 
-    /* "\n" */
-    case '\n': {
-      PRINT_TOKEN(line_num, C_EOL, "\\n");
-      line_num++;
-
-      // Get next line
-      if ((nread = getline(&line, &len, input)) == -1) {
-        PRINT_TOKEN(line_num, C_EOF, "");
-        free(line);
-        return 0;
-      }
-
-      // Append \n to line
-      line[nread] = '\n';
-      line[nread + 1] = '\0';
-
-      // Update char iteration vars
-      idx = 0;
-      NEXT_CHAR(c, line, idx);
-      break;
-    }
-
     /* "load", "loadI", "lshift" */
     case 'l': {
       NEXT_CHAR(c, line, idx);
@@ -503,12 +481,47 @@ int scan_input(FILE *input) {
       }
       break;
     }
-
+    
     /* "," */
     case ',':
+    NEXT_CHAR(c, line, idx);
+    PRINT_TOKEN(line_num, C_COMMA, alt_tokens[COMMA]);
+    break;
+
+    /* "//" */
+    // NOTE: "\n" must directly follow this case
+    case '/': {
       NEXT_CHAR(c, line, idx);
-      PRINT_TOKEN(line_num, C_COMMA, alt_tokens[COMMA]);
+      if (c == '/') {
+        c = '\n';
+        [[fallthrough]];
+      } else {
+        ERR_INVALID_WORD(line_num, "/", c);
+        break;
+      }
+    }
+
+    /* "\n" */
+    case '\n': {
+      PRINT_TOKEN(line_num, C_EOL, "\\n");
+      line_num++;
+
+      // Get next line
+      if ((nread = getline(&line, &len, input)) == -1) {
+        PRINT_TOKEN(line_num, C_EOF, "");
+        free(line);
+        return 0;
+      }
+
+      // Append \n to line
+      line[nread] = '\n';
+      line[nread + 1] = '\0';
+
+      // Update char iteration vars
+      idx = 0;
+      NEXT_CHAR(c, line, idx);
       break;
+    }
 
     default: {
       /* Constants */
