@@ -9,7 +9,7 @@
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
   do {                                                                         \
     fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.\n", line_num,     \
-            prefix, c);                                                        \
+            prefix, c == '\n' ? ' ' : c);                                      \
     c = '\n';                                                                  \
   } while (0)
 #define ERR_OPCODE_SPACE(line_num, opcode_num, c)                              \
@@ -67,9 +67,9 @@ char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
 char *alt_tokens[2] = {"=>", ","};
 
 // Syntactic categories
-char *categories[11] = {"MEMOP", "LOADI",    "ARITHOP",  "OUTPUT",
-                        "NOP",   "CONSTANT", "REGISTER", "COMMA",
-                        "INTO",  "ENDFILE",  "NEWLINE"};
+char *categories[11] = {"MEMOP", "LOADI",   "ARITHOP", "OUTPUT",
+                        "NOP",   "CONST",   "REG",     "COMMA",
+                        "INTO",  "ENDFILE", "NEWLINE"};
 
 int main(int argc, char **argv) {
   // Option character
@@ -207,6 +207,7 @@ int scan_input(FILE *input) {
     switch (c) {
     // Blanks & tabs
     case '\t':
+    case '\r':
     case ' ':
       NEXT_CHAR(c, line, idx);
       break;
@@ -481,12 +482,12 @@ int scan_input(FILE *input) {
       }
       break;
     }
-    
+
     /* "," */
     case ',':
-    NEXT_CHAR(c, line, idx);
-    PRINT_TOKEN(line_num, C_COMMA, alt_tokens[COMMA]);
-    break;
+      NEXT_CHAR(c, line, idx);
+      PRINT_TOKEN(line_num, C_COMMA, alt_tokens[COMMA]);
+      break;
 
     /* "//" */
     // NOTE: "\n" must directly follow this case
