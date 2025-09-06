@@ -5,25 +5,68 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+/* Macros */
 #define NEXT_CHAR(c, line, idx) (c = line[idx++])
+
+#define SET_TOKEN(cat, opc, cons)                                              \
+  {                                                                            \
+    token.category = cat;                                                      \
+    token.opcode = opc;                                                        \
+    token.constant = cons;                                                     \
+  }
+
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
-  do {                                                                         \
+  {                                                                            \
     fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.\n", line_num,     \
             prefix, c == '\n' ? ' ' : c);                                      \
     c = '\n';                                                                  \
-  } while (0)
+    token.category = ERROR;                                                    \
+    error_flag = true;                                                         \
+  }
+
 #define ERR_OPCODE_SPACE(line_num, opcode_num, c)                              \
-  do {                                                                         \
-    printf("ERROR %d: opcode \"%s\" must be followed by whitespace.\n",        \
-           line_num, opcodes[opcode_num]);                                     \
+  {                                                                            \
+    fprintf(stderr,                                                            \
+            "ERROR %d: opcode \"%s\" must be followed by whitespace.\n",       \
+            line_num, opcodes[opcode_num]);                                    \
     c = '\n';                                                                  \
-  } while (0)
-#define PRINT_TOKEN(line_num, cat_num, lexeme)                                 \
-  (printf("%u: < %s, \"%s\" >\n", line_num, categories[cat_num], lexeme))
-#define PRINT_CONSTANT(line_num, n)                                            \
-  (printf("%u: < %s, \"%d\" >\n", line_num, categories[C_CONSTANT], n))
-#define PRINT_REGISTER(line_num, n)                                            \
-  (printf("%u: < %s, \"r%d\" >\n", line_num, categories[C_REGISTER], n))
+    token.category = ERROR;                                                    \
+    error_flag = true;                                                         \
+  }
+
+#define PRINT_TOKEN()                                                          \
+  {                                                                            \
+    printf("%d: < %s, ", line_num, categories[token.category]);                \
+    if (token.category >= 0 && token.category <= 4) {                          \
+      printf("\"%s\"", opcodes[token.opcode]);                                 \
+    } else if (token.category >= 7 && token.category <= 10) {                  \
+      printf("\"%s\"", alt_lexemes[token.category - 7]);                       \
+    } else {                                                                   \
+      /* If here, it's a register or constant */                               \
+      printf("\"");                                                            \
+      if (token.category == C_REGISTER) {                                      \
+        printf("r");                                                           \
+      }                                                                        \
+      printf("%d\"", token.constant);                                          \
+    }                                                                          \
+    printf(" >\n");                                                            \
+  }
+
+#define LINE_BUF_LEN 1024
+
+// Category indices
+#define ERROR -1
+#define C_MEMOP 0
+#define C_LOADI 1
+#define C_ARITHOP 2
+#define C_OUTPUT 3
+#define C_NOP 4
+#define C_CONSTANT 5
+#define C_REGISTER 6
+#define C_COMMA 7
+#define C_INTO 8
+#define C_EOF 9
+#define C_EOL 10
 
 // Opcode indices
 #define LOAD 0
@@ -37,39 +80,74 @@
 #define OUTPUT 8
 #define NOP 9
 
-// Other token indices
-#define INTO 0
-#define COMMA 1
-
-// Syntactic category indices
-#define C_MEMOP 0
-#define C_LOADI 1
-#define C_ARITHOP 2
-#define C_OUTPUT 3
-#define C_NOP 4
-#define C_CONSTANT 5
-#define C_REGISTER 6
-#define C_COMMA 7
-#define C_INTO 8
-#define C_EOF 9
-#define C_EOL 10
-
-void print_usage();
-int scan_input(FILE *input);
-void parse_input();
-void read_input();
-
+/* String maps */
 // Opcodes
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
                      "mult", "lshift", "rshift", "output", "nop"};
 
 // Other tokens
-char *alt_tokens[2] = {"=>", ","};
+char *alt_lexemes[4] = {",", "=>", "", "\\n"};
 
 // Syntactic categories
 char *categories[11] = {"MEMOP", "LOADI",   "ARITHOP", "OUTPUT",
                         "NOP",   "CONST",   "REG",     "COMMA",
                         "INTO",  "ENDFILE", "NEWLINE"};
+
+typedef struct token {
+  int category;
+  int opcode;
+  int constant;
+} token_t;
+
+/* Op record CDLL */
+typedef struct operand {
+  int source;
+  int virtual;
+  int physical;
+  int next_use;
+} operand_t;
+
+typedef struct op {
+  // Next and prev ops in program
+  struct op *next;
+  struct op *prev;
+
+  int line;   // Line number
+  int opcode; // Opcode number
+
+  // Operand info
+  operand_t operand1;
+  operand_t operand2;
+  operand_t operand3;
+} op_t;
+
+/* Function prototypes */
+void print_usage();
+int init_linebuf();
+
+int scan_input();
+void parse_input();
+void read_input();
+
+/* ----- Global variables ----- */
+// File
+FILE *input; // Input ILOC file
+
+// Scanner
+char *line;                // Line buffer
+int line_num = 0;          // Current line
+size_t len = LINE_BUF_LEN; // getline val
+ssize_t nread;             // getline val
+bool newline_flag = true;  // Prev char was newline
+int idx = 0;               // Position in line buffer
+char c;                    // Current char in line buffer
+token_t token;             // Current token
+bool error_flag = false;   // Set to true if scanning error occurs
+
+// Record list
+op_t head;             // CDLL head
+op_t *ops_pool_startp; // Start of record memory pool
+op_t *ops_poolp;       // Next allocatable chunk of record pool
 
 int main(int argc, char **argv) {
   // Option character
@@ -139,7 +217,7 @@ int main(int argc, char **argv) {
 
   // Open input file
   char *input_filename = argv[optind];
-  FILE *input = fopen(input_filename, "r");
+  input = fopen(input_filename, "r");
   if (input == NULL) {
     fprintf(stderr, "ERROR: Could not open file '%s' as the input file.\n",
             input_filename);
@@ -161,49 +239,27 @@ int main(int argc, char **argv) {
     }
   }
 
+  // Allocate line buffer
+  if (init_linebuf() < 0) {
+    return 1;
+  }
+
   /* ----- Run appropriate routine ----- */
   if (scan_flag) {
-    scan_input(input);
+    scan_input();
+  } else if (parse_flag) {
+    parse_input();
+  } else if (read_flag) {
   }
 
-  if (parse_flag) {
-  }
-
-  if (read_flag) {
-  }
-
+  free(line);
   fclose(input);
   return 0;
 }
 
-int scan_input(FILE *input) {
-  // Initialize line buffer
-  char *line = calloc(1024, sizeof(char));
-  if (line == NULL)
-    return -1;
-
-  int line_num = 1;
-
-  // Read first line into buffer
-  ssize_t nread;
-  size_t len = 1024;
-  if ((nread = getline(&line, &len, input)) == -1) {
-    PRINT_TOKEN(line_num, C_EOF, "");
-    free(line);
-    return 0;
-  }
-
-  // Append \n to line
-  line[nread] = '\n';
-  line[nread + 1] = '\0';
-
-  // Set up char iteration vars
-  int idx = 0;
-  char c = line[idx++];
-  bool newline_flag = false;
-
+int scan_input() {
   // Repeatedly fetch next token
-  while (true) {
+  while (token.category != C_EOF) {
     // Fetch next line if previous character was a newline
     if (newline_flag) {
       newline_flag = false;
@@ -211,9 +267,8 @@ int scan_input(FILE *input) {
 
       // Get next line
       if ((nread = getline(&line, &len, input)) == -1) {
-        PRINT_TOKEN(line_num, C_EOF, "");
-        free(line);
-        return 0;
+        SET_TOKEN(C_EOF, -1, -1);
+        continue;
       }
 
       // Append \n to line
@@ -232,7 +287,7 @@ int scan_input(FILE *input) {
     case '\r':
     case ' ':
       NEXT_CHAR(c, line, idx);
-      break;
+      continue;
 
     /* "store", "sub" */
     case 's': {
@@ -247,7 +302,7 @@ int scan_input(FILE *input) {
             if (c == 'e') {
               NEXT_CHAR(c, line, idx);
               if (isspace(c)) {
-                PRINT_TOKEN(line_num, C_MEMOP, opcodes[STORE]);
+                SET_TOKEN(C_MEMOP, STORE, -1);
               } else {
                 ERR_OPCODE_SPACE(line_num, STORE, c);
               }
@@ -256,7 +311,6 @@ int scan_input(FILE *input) {
             }
           } else {
             ERR_INVALID_WORD(line_num, "sto", c);
-            break;
           }
         } else {
           ERR_INVALID_WORD(line_num, "st", c);
@@ -267,7 +321,7 @@ int scan_input(FILE *input) {
         if (c == 'b') {
           NEXT_CHAR(c, line, idx);
           if (isspace(c)) {
-            PRINT_TOKEN(line_num, C_ARITHOP, opcodes[SUB]);
+            SET_TOKEN(C_ARITHOP, SUB, -1);
           } else {
             ERR_OPCODE_SPACE(line_num, SUB, c);
           }
@@ -293,13 +347,13 @@ int scan_input(FILE *input) {
             if (c == 'I') {
               NEXT_CHAR(c, line, idx);
               if (isspace(c)) {
-                PRINT_TOKEN(line_num, C_LOADI, opcodes[LOADI]);
+                SET_TOKEN(C_LOADI, LOADI, -1);
               } else {
                 ERR_OPCODE_SPACE(line_num, LOADI, c);
               }
               // "load"
             } else if (isspace(c)) {
-              PRINT_TOKEN(line_num, C_MEMOP, opcodes[LOAD]);
+              SET_TOKEN(C_MEMOP, LOAD, -1);
             } else {
               ERR_INVALID_WORD(line_num, "load", c);
             }
@@ -321,7 +375,7 @@ int scan_input(FILE *input) {
               if (c == 't') {
                 NEXT_CHAR(c, line, idx);
                 if (isspace(c)) {
-                  PRINT_TOKEN(line_num, C_ARITHOP, opcodes[LSHIFT]);
+                  SET_TOKEN(C_ARITHOP, LSHIFT, -1);
                 } else {
                   ERR_OPCODE_SPACE(line_num, LSHIFT, c);
                 }
@@ -358,7 +412,7 @@ int scan_input(FILE *input) {
               if (c == 't') {
                 NEXT_CHAR(c, line, idx);
                 if (isspace(c)) {
-                  PRINT_TOKEN(line_num, C_ARITHOP, opcodes[RSHIFT]);
+                  SET_TOKEN(C_ARITHOP, RSHIFT, -1);
                 } else {
                   ERR_OPCODE_SPACE(line_num, RSHIFT, c);
                 }
@@ -382,7 +436,7 @@ int scan_input(FILE *input) {
           n = (10 * n) + (int)(c - '0');
           NEXT_CHAR(c, line, idx);
         }
-        PRINT_REGISTER(line_num, n);
+        SET_TOKEN(C_REGISTER, -1, n);
       } else {
         ERR_INVALID_WORD(line_num, "r", c);
       }
@@ -399,7 +453,7 @@ int scan_input(FILE *input) {
           if (c == 't') {
             NEXT_CHAR(c, line, idx);
             if (isspace(c)) {
-              PRINT_TOKEN(line_num, C_ARITHOP, opcodes[MULT]);
+              SET_TOKEN(C_ARITHOP, MULT, -1);
             } else {
               ERR_OPCODE_SPACE(line_num, MULT, c);
             }
@@ -423,7 +477,7 @@ int scan_input(FILE *input) {
         if (c == 'd') {
           NEXT_CHAR(c, line, idx);
           if (isspace(c)) {
-            PRINT_TOKEN(line_num, C_ARITHOP, opcodes[ADD]);
+            SET_TOKEN(C_ARITHOP, ADD, -1);
           } else {
             ERR_OPCODE_SPACE(line_num, ADD, c);
           }
@@ -444,7 +498,7 @@ int scan_input(FILE *input) {
         if (c == 'p') {
           NEXT_CHAR(c, line, idx);
           if (isspace(c)) {
-            PRINT_TOKEN(line_num, C_NOP, opcodes[NOP]);
+            SET_TOKEN(C_NOP, NOP, -1);
           } else {
             ERR_OPCODE_SPACE(line_num, NOP, c);
           }
@@ -471,7 +525,7 @@ int scan_input(FILE *input) {
               if (c == 't') {
                 NEXT_CHAR(c, line, idx);
                 if (isspace(c)) {
-                  PRINT_TOKEN(line_num, C_OUTPUT, opcodes[OUTPUT]);
+                  SET_TOKEN(C_OUTPUT, OUTPUT, -1);
                 } else {
                   ERR_OPCODE_SPACE(line_num, OUTPUT, c);
                 }
@@ -499,7 +553,7 @@ int scan_input(FILE *input) {
       if (c == '>') {
         NEXT_CHAR(c, line, idx);
         // Not an opcode -> no whitespace required
-        PRINT_TOKEN(line_num, C_INTO, alt_tokens[INTO]);
+        SET_TOKEN(C_INTO, -1, -1);
       } else {
         ERR_INVALID_WORD(line_num, "=", c);
       }
@@ -509,7 +563,7 @@ int scan_input(FILE *input) {
     /* "," */
     case ',':
       NEXT_CHAR(c, line, idx);
-      PRINT_TOKEN(line_num, C_COMMA, alt_tokens[COMMA]);
+      SET_TOKEN(C_COMMA, -1, -1);
       break;
 
     /* "//" */
@@ -527,7 +581,7 @@ int scan_input(FILE *input) {
 
     /* "\n" */
     case '\n': {
-      PRINT_TOKEN(line_num, C_EOL, "\\n");
+      SET_TOKEN(C_EOL, -1, -1);
       newline_flag = true;
       break;
     }
@@ -541,16 +595,32 @@ int scan_input(FILE *input) {
           n = (10 * n) + (int)(c - '0');
           NEXT_CHAR(c, line, idx);
         }
-        PRINT_CONSTANT(line_num, n);
+        SET_TOKEN(C_CONSTANT, -1, n);
       } else {
         ERR_INVALID_WORD(line_num, "", c);
       }
       break;
     }
     }
+    if (!error_flag) {
+      PRINT_TOKEN();
+    } else {
+      error_flag = false;
+    }
   }
 
-  free(line);
+  PRINT_TOKEN();
+  return 0;
+}
+
+void parse_input() {}
+
+int init_linebuf() {
+  line = calloc(LINE_BUF_LEN, sizeof(char));
+  if (line == NULL) {
+    perror("malloc");
+    return -1;
+  }
   return 0;
 }
 
