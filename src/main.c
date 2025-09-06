@@ -200,12 +200,34 @@ int scan_input(FILE *input) {
   // Set up char iteration vars
   int idx = 0;
   char c = line[idx++];
+  bool newline_flag = false;
 
   // Repeatedly fetch next token
   while (true) {
+    // Fetch next line if previous character was a newline
+    if (newline_flag) {
+      newline_flag = false;
+      line_num++;
+
+      // Get next line
+      if ((nread = getline(&line, &len, input)) == -1) {
+        PRINT_TOKEN(line_num, C_EOF, "");
+        free(line);
+        return 0;
+      }
+
+      // Append \n to line
+      line[nread] = '\n';
+      line[nread + 1] = '\0';
+
+      // Update char iteration vars
+      idx = 0;
+      NEXT_CHAR(c, line, idx);
+    }
+
     // Build lexeme
     switch (c) {
-    // Blanks & tabs
+    /* Whitespace */
     case '\t':
     case '\r':
     case ' ':
@@ -324,6 +346,7 @@ int scan_input(FILE *input) {
     /* "rshift", register */
     case 'r': {
       NEXT_CHAR(c, line, idx);
+      // "rshift"
       if (c == 's') {
         NEXT_CHAR(c, line, idx);
         if (c == 'h') {
@@ -505,22 +528,7 @@ int scan_input(FILE *input) {
     /* "\n" */
     case '\n': {
       PRINT_TOKEN(line_num, C_EOL, "\\n");
-      line_num++;
-
-      // Get next line
-      if ((nread = getline(&line, &len, input)) == -1) {
-        PRINT_TOKEN(line_num, C_EOF, "");
-        free(line);
-        return 0;
-      }
-
-      // Append \n to line
-      line[nread] = '\n';
-      line[nread + 1] = '\0';
-
-      // Update char iteration vars
-      idx = 0;
-      NEXT_CHAR(c, line, idx);
+      newline_flag = true;
       break;
     }
 
@@ -537,6 +545,7 @@ int scan_input(FILE *input) {
       } else {
         ERR_INVALID_WORD(line_num, "", c);
       }
+      break;
     }
     }
   }
