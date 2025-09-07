@@ -441,7 +441,7 @@
 #define NOP 9
 
 // Convenience constants
-#define EXTRANEOUS "Extraneous token after valid operation.\n"
+#define EXTRANEOUS "Extraneous token after valid operation."
 
 /* String maps */
 // Opcodes
@@ -681,13 +681,13 @@ int parse_input() {
               ERR_STR(EXTRANEOUS)
             }
           } else {
-            ERR_STR("Missing target register in load or store.\n");
+            ERR_STR("Missing target register in load or store.");
           }
         } else {
-          ERR_STR("Missing '=>' in load or store.\n");
+          ERR_STR("Missing '=>' in load or store.");
         }
       } else {
-        ERR_STR("Missing source register in load or store.\n");
+        ERR_STR("Missing source register in load or store.");
       }
       break;
     }
@@ -713,13 +713,13 @@ int parse_input() {
               ERR_STR(EXTRANEOUS)
             }
           } else {
-            ERR_STR("Missing register in loadI\n");
+            ERR_STR("Missing register in loadI.");
           }
         } else {
-          ERR_STR("Missing '=>' in loadI.\n");
+          ERR_STR("Missing '=>' in loadI.");
         }
       } else {
-        ERR_STR("Missing constant in loadI.\n");
+        ERR_STR("Missing constant in loadI.");
       }
       break;
     }
@@ -751,19 +751,19 @@ int parse_input() {
                   ERR_STR(EXTRANEOUS)
                 }
               } else {
-                ERR_STR("Missing target register in arithop.\n");
+                ERR_STR("Missing target register in arithop.");
               }
             } else {
-              ERR_STR("Missing '=>' in arithop.\n");
+              ERR_STR("Missing '=>' in arithop.");
             }
           } else {
-            ERR_STR("Missing 2nd source register in arithop.\n");
+            ERR_STR("Missing 2nd source register in arithop.");
           }
         } else {
-          ERR_STR("Missing comma between registers in arithop.\n");
+          ERR_STR("Missing comma between registers in arithop.");
         }
       } else {
-        ERR_STR("Missing 1st source register in arithop.\n");
+        ERR_STR("Missing 1st source register in arithop.");
       }
       break;
     }
@@ -783,7 +783,7 @@ int parse_input() {
           ERR_STR(EXTRANEOUS);
         }
       } else {
-        ERR_STR("Missing constant in output.\n");
+        ERR_STR("Missing constant in output.");
       }
       break;
     }
