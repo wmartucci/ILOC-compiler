@@ -32,7 +32,12 @@
     token.category = ERROR;                                                    \
   }
 
-#define ERR_STR(msg) (fprintf(stderr, "ERROR: %d: %s\n", line_num, msg))
+#define ERR_STR(msg)                                                           \
+  {                                                                            \
+    c = '\n';                                                                  \
+    fprintf(stderr, "ERROR: %d: %s\n", line_num, msg);                         \
+    error_flag = true;                                                         \
+  }
 
 #define PRINT_TOKEN()                                                          \
   {                                                                            \
@@ -435,6 +440,9 @@
 #define OUTPUT 8
 #define NOP 9
 
+// Convenience constants
+#define EXTRANEOUS "Extraneous token after valid operation.\n"
+
 /* String maps */
 // Opcodes
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
@@ -483,7 +491,7 @@ int init_ops_pool();
 void init_record_list();
 
 void scan_input();
-void parse_input();
+int parse_input();
 void read_input();
 
 /* ----- Global variables ----- */
@@ -610,8 +618,14 @@ int main(int argc, char **argv) {
       return 1;
     }
     init_record_list();
+
+    int opcount = parse_input();
     if (parse_flag) {
-      parse_input();
+      if (opcount < 0) {
+        printf("Parse found errors.\n");
+      } else {
+        printf("Parse succeeded. Processed %d operations.\n", opcount);
+      }
     } else if (read_flag) {
       read_input();
     }
@@ -635,16 +649,18 @@ void scan_input() {
   }
 }
 
-void parse_input() {
+int parse_input() {
   int src1, src2, src3;
+  int opcount = 0;
+  bool error_flag = false;
 
   do {
     NEXT_TOKEN();
+    ops_poolp->line = line_num;
+    ops_poolp->opcode = token.opcode;
 
     switch (token.category) {
     case C_MEMOP: {
-      ops_poolp->line = line_num;
-      ops_poolp->opcode = token.opcode;
       NEXT_TOKEN();
       if (token.category == C_REGISTER) {
         src1 = token.constant;
@@ -653,13 +669,17 @@ void parse_input() {
           NEXT_TOKEN();
           if (token.category == C_REGISTER) {
             src3 = token.constant;
+            NEXT_TOKEN();
+            if (token.category == C_EOL) {
+              ops_poolp->operand1.source = src1;
+              ops_poolp->operand3.source = src3;
 
-            ops_poolp->operand1.source = src1;
-            ops_poolp->operand3.source = src3;
-
-            RECORD_LIST_INSERT(ops_poolp);
-
-            ops_poolp++;
+              RECORD_LIST_INSERT(ops_poolp);
+              opcount++;
+              ops_poolp++;
+            } else {
+              ERR_STR(EXTRANEOUS)
+            }
           } else {
             ERR_STR("Missing target register in load or store.\n");
           }
@@ -671,19 +691,125 @@ void parse_input() {
       }
       break;
     }
+
     case C_LOADI: {
+      NEXT_TOKEN();
+      if (token.category == C_CONSTANT) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_INTO) {
+          NEXT_TOKEN();
+          if (token.category == C_REGISTER) {
+            src3 = token.constant;
+            NEXT_TOKEN();
+            if (token.category == C_EOL) {
+              ops_poolp->operand1.source = src1;
+              ops_poolp->operand3.source = src3;
+
+              RECORD_LIST_INSERT(ops_poolp);
+              opcount++;
+              ops_poolp++;
+            } else {
+              ERR_STR(EXTRANEOUS)
+            }
+          } else {
+            ERR_STR("Missing register in loadI\n");
+          }
+        } else {
+          ERR_STR("Missing '=>' in loadI.\n");
+        }
+      } else {
+        ERR_STR("Missing constant in loadI.\n");
+      }
+      break;
     }
+
     case C_ARITHOP: {
+      NEXT_TOKEN();
+      if (token.category == C_REGISTER) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_COMMA) {
+          NEXT_TOKEN();
+          if (token.category == C_REGISTER) {
+            src2 = token.constant;
+            NEXT_TOKEN();
+            if (token.category == C_INTO) {
+              NEXT_TOKEN();
+              if (token.category == C_REGISTER) {
+                src3 = token.constant;
+                NEXT_TOKEN();
+                if (token.category == C_EOL) {
+                  ops_poolp->operand1.source = src1;
+                  ops_poolp->operand2.source = src2;
+                  ops_poolp->operand3.source = src3;
+
+                  RECORD_LIST_INSERT(ops_poolp);
+                  opcount++;
+                  ops_poolp++;
+                } else {
+                  ERR_STR(EXTRANEOUS)
+                }
+              } else {
+                ERR_STR("Missing target register in arithop.\n");
+              }
+            } else {
+              ERR_STR("Missing '=>' in arithop.\n");
+            }
+          } else {
+            ERR_STR("Missing 2nd source register in arithop.\n");
+          }
+        } else {
+          ERR_STR("Missing comma between registers in arithop.\n");
+        }
+      } else {
+        ERR_STR("Missing 1st source register in arithop.\n");
+      }
+      break;
     }
+
     case C_OUTPUT: {
+      NEXT_TOKEN();
+      if (token.category == C_CONSTANT) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_EOL) {
+          ops_poolp->operand1.source = src1;
+
+          RECORD_LIST_INSERT(ops_poolp);
+          opcount++;
+          ops_poolp++;
+        } else {
+          ERR_STR(EXTRANEOUS);
+        }
+      } else {
+        ERR_STR("Missing constant in output.\n");
+      }
+      break;
     }
+
     case C_NOP: {
+      NEXT_TOKEN();
+      if (token.category == C_EOL) {
+        RECORD_LIST_INSERT(ops_poolp);
+        opcount++;
+        ops_poolp++;
+      } else {
+        ERR_STR(EXTRANEOUS);
+      }
+      break;
     }
+
     default: {
-      return;
+      break;
     }
     }
   } while (token.category != C_EOF);
+
+  if (error_flag) {
+    return -1;
+  }
+  return opcount;
 }
 
 void read_input() {}
