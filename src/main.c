@@ -461,8 +461,8 @@
 
 /* String maps */
 // Opcodes
-char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
-                     "mult", "lshift", "rshift", "output", "nop"};
+char *opcodes[11] = {"load   ", "store  ",  "loadI  ",  "add    ",    "sub    ",
+                     "mult   ", "lshift ", "rshift ", "output ", "nop    "};
 
 // Other tokens
 char *alt_lexemes[4] = {",", "=>", "", "\\n"};
@@ -493,8 +493,9 @@ typedef struct record {
   struct record *next;
   struct record *prev;
 
-  int line;   // Line number
-  int opcode; // Opcode number
+  int line;     // Line number
+  int category; // Word category
+  int opcode;   // Opcode number
 
   // Operand info
   operand_t operand1;
@@ -512,13 +513,17 @@ typedef struct rec_pool {
 /* Function prototypes */
 void print_usage();
 int init_linebuf();
-int init_rec_pool();
 void init_record_list();
+
+int init_rec_pool_list();
 rec_pool_t *alloc_rec_pool();
+void free_rec_pool_list();
 
 void scan_input();
 int parse_input();
 void read_input();
+
+void printir();
 
 /* ----- Global variables ----- */
 // File
@@ -537,12 +542,11 @@ token_t token;             // Current token
 
 // Record list for internal representation
 record_t rec_list_head; // CDLL head
-// void *rec_pool_startp;  // Start of record memory pool
 
 // Record pool list for mass record allocation
-record_t *cur_recp;            // Current rec pool
-rec_pool_t rec_pool_list_head; // Head of rec pool LL
-rec_pool_t *cur_pool;          // Currently active rec pool
+record_t *cur_recp;             // Current rec pool
+rec_pool_t *rec_pool_list_head; // Head of rec pool LL
+rec_pool_t *cur_pool;           // Currently active rec pool
 
 int main(int argc, char **argv) {
   // Option character
@@ -644,9 +648,10 @@ int main(int argc, char **argv) {
     scan_input();
   } else {
     // Initialize IR record pool
-    if (init_rec_pool() < 0) {
+    if (init_rec_pool_list() < 0) {
       return 1;
     }
+
     init_record_list();
 
     int opcount = parse_input();
@@ -657,12 +662,14 @@ int main(int argc, char **argv) {
         printf("Parse succeeded. Processed %d operations.\n", opcount);
       }
     } else if (read_flag) {
-      read_input();
+      // read_input();
+      printir();
     }
+    return 0;
   }
 
   free(line);
-  // free(rec_pool_startp);
+  free_rec_pool_list();
   fclose(input);
   return 0;
 }
@@ -687,6 +694,7 @@ int parse_input() {
   do {
     NEXT_TOKEN();
     cur_recp->line = line_num;
+    cur_recp->category = token.category;
     cur_recp->opcode = token.opcode;
 
     switch (token.category) {
@@ -853,16 +861,6 @@ int init_linebuf() {
   return 0;
 }
 
-// int init_rec_pool() {
-//   rec_pool_startp = calloc(2000, sizeof(record_t));
-//   if (rec_pool_startp == NULL) {
-//     return -1;
-//   }
-//   // Set current op pointer
-//   rec_poolp = (record_t *)rec_pool_startp;
-//   return 0;
-// }
-
 void init_record_list() {
   rec_list_head.prev = &rec_list_head;
   rec_list_head.next = &rec_list_head;
@@ -870,16 +868,9 @@ void init_record_list() {
 
 /* Allocates the head record pool, sets its end address field, and sets cur_pool
  * to its pool's start address. */
-int init_rec_pool() {
-  rec_pool_list_head.next = NULL;
-  rec_pool_list_head.start = malloc(REC_POOL_SIZE * sizeof(record_t));
-  if (rec_pool_list_head.start == NULL) {
-    return -1;
-  }
-  rec_pool_list_head.end =
-      (uintptr_t)rec_pool_list_head.start + REC_POOL_SIZE * sizeof(record_t);
-
-  cur_pool = &rec_pool_list_head;
+int init_rec_pool_list() {
+  rec_pool_list_head = alloc_rec_pool();
+  cur_pool = rec_pool_list_head;
   cur_recp = cur_pool->start;
 
   return 0;
@@ -900,6 +891,51 @@ rec_pool_t *alloc_rec_pool() {
   pool->end = (uintptr_t)pool->start + REC_POOL_SIZE * sizeof(record_t);
 
   return pool;
+}
+
+void free_rec_pool_list() {
+  rec_pool_t *cur = rec_pool_list_head;
+  rec_pool_t *next;
+
+  while (cur != NULL) {
+    next = cur->next;
+    free(cur->start);
+    free(cur);
+    cur = next;
+  }
+}
+
+void printir() {
+  // Iterate over CDLL of records
+  for (record_t *rec = rec_list_head.next; rec != &rec_list_head;
+       rec = rec->next) {
+    printf("%s ", opcodes[rec->opcode]);
+
+    switch (rec->category) {
+    case C_MEMOP:
+      printf("[ sr%d ], [ ], [ sr%d ]", rec->operand1.source,
+             rec->operand3.source);
+      break;
+    case C_LOADI:
+      printf("[ val %d ], [ ], [ sr%d ]", rec->operand1.source,
+             rec->operand3.source);
+      break;
+    case C_ARITHOP:
+      printf("[ sr%d ], [ sr%d ], [ sr%d ]", rec->operand1.source,
+             rec->operand2.source, rec->operand3.source);
+      break;
+    case C_OUTPUT:
+      printf("[ val %d ], [ ], [ ]", rec->operand1.source);
+      break;
+    case C_NOP:
+      printf("[ ], [ ], [ ]");
+      break;
+    default:
+      printf("INVALID RECORD CATEGORY!!!");
+      break;
+    }
+    printf("\n");
+  }
 }
 
 void print_usage() {
