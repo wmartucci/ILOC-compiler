@@ -5,16 +5,14 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-/* Macros */
+/*
+ * Macros
+ */
+
+/* Reads the next character into c from the input file. */
 #define NEXT_CHAR(c, line, idx) (c = line[idx++])
 
-#define SET_TOKEN(cat, opc, cons)                                              \
-  {                                                                            \
-    token.category = cat;                                                      \
-    token.opcode = opc;                                                        \
-    token.constant = cons;                                                     \
-  }
-
+/* (Scanner) Prints an error for an invalid word. */
 #define ERR_INVALID_WORD(line_num, prefix, c)                                  \
   {                                                                            \
     fprintf(stderr, "ERROR %d: \"%s%c\" is not a valid word.\n", line_num,     \
@@ -23,6 +21,7 @@
     token.category = ERROR;                                                    \
   }
 
+/* (Scanner) Prints an error about whitespace not following an opcode. */
 #define ERR_OPCODE_SPACE(line_num, opcode_num, c)                              \
   {                                                                            \
     fprintf(stderr,                                                            \
@@ -32,31 +31,7 @@
     token.category = ERROR;                                                    \
   }
 
-#define ERR_STR(msg)                                                           \
-  {                                                                            \
-    c = '\n';                                                                  \
-    fprintf(stderr, "ERROR: %d: %s\n", line_num, msg);                         \
-    error_flag = true;                                                         \
-  }
-
-#define PRINT_TOKEN()                                                          \
-  {                                                                            \
-    printf("%d: < %s, ", line_num, categories[token.category]);                \
-    if (token.category >= 0 && token.category <= 4) {                          \
-      printf("\"%s\"", opcodes[token.opcode]);                                 \
-    } else if (token.category >= 7 && token.category <= 10) {                  \
-      printf("\"%s\"", alt_lexemes[token.category - 7]);                       \
-    } else {                                                                   \
-      /* If here, it's a register or constant */                               \
-      printf("\"");                                                            \
-      if (token.category == C_REGISTER) {                                      \
-        printf("r");                                                           \
-      }                                                                        \
-      printf("%d\"", token.constant);                                          \
-    }                                                                          \
-    printf(" >\n");                                                            \
-  }
-
+/* Sets token to the next token the scanner reads from the input stream. */
 #define NEXT_TOKEN()                                                           \
   {                                                                            \
     /* Fetch next line if previous character was a newline */                  \
@@ -404,6 +379,42 @@
     }                                                                          \
   }
 
+/* Prints the current token. */
+#define PRINT_TOKEN()                                                          \
+  {                                                                            \
+    printf("%d: < %s, ", line_num, categories[token.category]);                \
+    if (token.category >= 0 && token.category <= 4) {                          \
+      printf("\"%s\"", opcodes[token.opcode]);                                 \
+    } else if (token.category >= 7 && token.category <= 10) {                  \
+      printf("\"%s\"", alt_lexemes[token.category - 7]);                       \
+    } else {                                                                   \
+      /* If here, it's a register or constant */                               \
+      printf("\"");                                                            \
+      if (token.category == C_REGISTER) {                                      \
+        printf("r");                                                           \
+      }                                                                        \
+      printf("%d\"", token.constant);                                          \
+    }                                                                          \
+    printf(" >\n");                                                            \
+  }
+
+/* Sets the global token value. */
+#define SET_TOKEN(cat, opc, cons)                                              \
+  {                                                                            \
+    token.category = cat;                                                      \
+    token.opcode = opc;                                                        \
+    token.constant = cons;                                                     \
+  }
+
+/* Prints an error with the current line number. */
+#define ERR_STR(msg)                                                           \
+  {                                                                            \
+    c = '\n';                                                                  \
+    fprintf(stderr, "ERROR: %d: %s\n", line_num, msg);                         \
+    error_flag = true;                                                         \
+  }
+
+/* Inserts a record into the record CDLL. */
 #define RECORD_LIST_INSERT(new)                                                \
   {                                                                            \
     new->next = &rec_list_head;                                                \
@@ -412,16 +423,23 @@
     rec_list_head.prev = new;                                                  \
   }
 
-#define INC_POOLP()                                                            \
+/**
+ * Increments the pointer to the current record (like calling `malloc` to get a
+ * new record).
+ */
+#define INC_RECP()                                                             \
   {                                                                            \
     cur_recp++;                                                                \
     if ((uintptr_t)cur_recp >= cur_pool->end) {                                \
       /* Current record pool has been filled. Need to allocate a new one. */   \
       rec_pool_t *new_pool = alloc_rec_pool();                                 \
+                                                                               \
       /* Add new pool to pool LL. */                                           \
       cur_pool->next = new_pool;                                               \
+                                                                               \
       /* Update cur_pool. */                                                   \
       cur_pool = new_pool;                                                     \
+                                                                               \
       /* Update cur_recp to start of new pool. */                              \
       cur_recp = cur_pool->start;                                              \
     }                                                                          \
@@ -456,13 +474,12 @@
 #define OUTPUT 8
 #define NOP 9
 
-// Convenience constants
 #define EXTRANEOUS "Extraneous token after valid operation."
 
 /* String maps */
 // Opcodes
-char *opcodes[11] = {"load   ", "store  ",  "loadI  ",  "add    ",    "sub    ",
-                     "mult   ", "lshift ", "rshift ", "output ", "nop    "};
+char *opcodes[11] = {"load", "store", "loadI", "add", "sub",
+                     "mult", "lshift", "rshift", "output", "nop"};
 
 // Other tokens
 char *alt_lexemes[4] = {",", "=>", "", "\\n"};
@@ -521,8 +538,6 @@ void free_rec_pool_list();
 
 void scan_input();
 int parse_input();
-void read_input();
-
 void printir();
 
 /* ----- Global variables ----- */
@@ -662,7 +677,6 @@ int main(int argc, char **argv) {
         printf("Parse succeeded. Processed %d operations.\n", opcount);
       }
     } else if (read_flag) {
-      // read_input();
       printir();
     }
     return 0;
@@ -674,6 +688,7 @@ int main(int argc, char **argv) {
   return 0;
 }
 
+/* Scans and prints the tokens from the input file. */
 void scan_input() {
   // Repeatedly fetch next token
   // int iter = 1;
@@ -686,6 +701,7 @@ void scan_input() {
   }
 }
 
+/* Parses the token stream from the scanner and builds the IR. */
 int parse_input() {
   int src1, src2, src3;
   int opcount = 0;
@@ -714,7 +730,7 @@ int parse_input() {
 
               RECORD_LIST_INSERT(cur_recp);
               opcount++;
-              INC_POOLP();
+              INC_RECP();
             } else {
               ERR_STR(EXTRANEOUS)
             }
@@ -746,7 +762,7 @@ int parse_input() {
 
               RECORD_LIST_INSERT(cur_recp);
               opcount++;
-              INC_POOLP();
+              INC_RECP();
             } else {
               ERR_STR(EXTRANEOUS)
             }
@@ -784,7 +800,7 @@ int parse_input() {
 
                   RECORD_LIST_INSERT(cur_recp);
                   opcount++;
-                  INC_POOLP();
+                  INC_RECP();
                 } else {
                   ERR_STR(EXTRANEOUS)
                 }
@@ -816,7 +832,7 @@ int parse_input() {
 
           RECORD_LIST_INSERT(cur_recp);
           opcount++;
-          INC_POOLP();
+          INC_RECP();
         } else {
           ERR_STR(EXTRANEOUS);
         }
@@ -831,7 +847,7 @@ int parse_input() {
       if (token.category == C_EOL) {
         RECORD_LIST_INSERT(cur_recp);
         opcount++;
-        INC_POOLP();
+        INC_RECP();
       } else {
         ERR_STR(EXTRANEOUS);
       }
@@ -850,8 +866,7 @@ int parse_input() {
   return opcount;
 }
 
-void read_input() {}
-
+/* Initializes the line buffer for scanning. */
 int init_linebuf() {
   line = calloc(LINE_BUF_LEN, sizeof(char));
   if (line == NULL) {
@@ -861,13 +876,16 @@ int init_linebuf() {
   return 0;
 }
 
+/* Initializes the CDLL of ILOC records. */
 void init_record_list() {
   rec_list_head.prev = &rec_list_head;
   rec_list_head.next = &rec_list_head;
 }
 
-/* Allocates the head record pool, sets its end address field, and sets cur_pool
- * to its pool's start address. */
+/*
+ * Allocates the head record pool, sets its end address field, and sets cur_pool
+ * to its pool's start address.
+ */
 int init_rec_pool_list() {
   rec_pool_list_head = alloc_rec_pool();
   cur_pool = rec_pool_list_head;
@@ -876,6 +894,10 @@ int init_rec_pool_list() {
   return 0;
 }
 
+/*
+ * Allocates a new node for the record pool list and its corresponding record
+ * pool. Sets the `end` field.
+ */
 rec_pool_t *alloc_rec_pool() {
   rec_pool_t *pool = malloc(sizeof(rec_pool_t));
   if (pool == NULL) {
@@ -893,6 +915,9 @@ rec_pool_t *alloc_rec_pool() {
   return pool;
 }
 
+/*
+ * Frees each node and its corresponding record pool from the record pool list.
+ */
 void free_rec_pool_list() {
   rec_pool_t *cur = rec_pool_list_head;
   rec_pool_t *next;
@@ -905,6 +930,7 @@ void free_rec_pool_list() {
   }
 }
 
+/* Prints a readable version of the IR. */
 void printir() {
   // Iterate over CDLL of records
   for (record_t *rec = rec_list_head.next; rec != &rec_list_head;
@@ -938,6 +964,7 @@ void printir() {
   }
 }
 
+/* Prints directions for running the program. */
 void print_usage() {
   printf("\nCommand Syntax:\n"
          " ./412fe [flags] filename\n\n"
