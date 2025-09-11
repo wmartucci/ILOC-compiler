@@ -410,7 +410,7 @@
 #define ERR_STR(msg)                                                           \
   {                                                                            \
     c = '\n';                                                                  \
-    fprintf(stderr, "ERROR: %d: %s\n", line_num, msg);                         \
+    fprintf(stderr, "ERROR %d: %s\n", line_num, msg);                          \
     error_flag = true;                                                         \
   }
 
@@ -478,7 +478,7 @@
 
 /* String maps */
 // Opcodes
-char *opcodes[11] = {"load", "store", "loadI", "add", "sub",
+char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
                      "mult", "lshift", "rshift", "output", "nop"};
 
 // Other tokens
@@ -658,7 +658,9 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  /* ----- Run appropriate routine ----- */
+  /*
+   * Run appropriate routine
+   */
   if (scan_flag) {
     scan_input();
   } else {
@@ -677,13 +679,17 @@ int main(int argc, char **argv) {
         printf("Parse succeeded. Processed %d operations.\n", opcount);
       }
     } else if (read_flag) {
-      printir();
+      if (opcount < 0) {
+        printf("\nDue to syntax errors, run terminates.\n");
+      } else {
+        printir();
+      }
     }
-    return 0;
+
+    free_rec_pool_list();
   }
 
   free(line);
-  free_rec_pool_list();
   fclose(input);
   return 0;
 }
@@ -691,9 +697,7 @@ int main(int argc, char **argv) {
 /* Scans and prints the tokens from the input file. */
 void scan_input() {
   // Repeatedly fetch next token
-  // int iter = 1;
   while (token.category != C_EOF) {
-    // printf("--- Iteration:   %d ---\n", iter++);
     NEXT_TOKEN();
     if (token.category != ERROR) {
       PRINT_TOKEN();
