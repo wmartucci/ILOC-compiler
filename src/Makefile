@@ -1,8 +1,8 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -g -O3
 
-OBJ		= 412fe.o
-EXEC 	= 412fe
+OBJ		= 412alloc.o
+EXEC 	= 412alloc
 
 all: build
 

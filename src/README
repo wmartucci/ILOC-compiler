@@ -1,6 +1,8 @@
 //NAME: Will Martucci
 //NETID: wam4
 
+// TODO: revise for lab 2
+
 To run the program:
 1. Run 'make build' in the terminal
 2. Call the executable using the below syntax
