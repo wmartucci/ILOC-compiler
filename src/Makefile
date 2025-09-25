@@ -1,16 +1,18 @@
 CC      = gcc
-CFLAGS  = -Wall -Wextra -g -O0
+CFLAGS  = -Wall -Wextra -g -O3
 
-OBJ		= 412alloc.o
+OBJS    = main.o parser.o allocator.o
 EXEC 	= 412alloc
 
 all: build
 
-build: ${OBJ}
-	${CC} ${CFLAGS} -o ${EXEC} ${OBJ}
+build: ${EXEC}
 
-${OBJ}: main.c
+%.o: %.c
 	${CC} ${CFLAGS} -c $< -o $@
+
+${EXEC}: ${OBJS}
+	${CC} ${CFLAGS} -o $@ $^
 
 clean:
 	${RM} *.o ${EXEC} core.[1-9]*
