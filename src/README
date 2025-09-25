@@ -1,23 +1,16 @@
 //NAME: Will Martucci
 //NETID: wam4
 
-// TODO: revise for lab 2
-
 To run the program:
 1. Run 'make build' in the terminal
 2. Call the executable using the below syntax
 
 Command Syntax:
- ./412alloc [flags] filename
+    412alloc k filename [-h]
 
 Required arguments:
+    k        specifies the number of registers available to the allocator
     filename is the pathname (absolute or relative) to the input file
 
 Optional flags:
     -h       prints this message
-
-At most one of the following three flags:
-    -s       prints tokens in token stream
-    -p       invokes parser and reports on success or failure
-    -r       prints human readable version of parser's IR
-If none is specified, the default action is '-p'.
