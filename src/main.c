@@ -1,3 +1,4 @@
+#include "parser.h"
 #include <ctype.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -417,10 +418,10 @@
 /* Inserts a record into the record CDLL. */
 #define RECORD_LIST_INSERT(new)                                                \
   {                                                                            \
-    new->next = &rec_list_head;                                                \
-    new->prev = rec_list_head.prev;                                            \
-    rec_list_head.prev->next = new;                                            \
-    rec_list_head.prev = new;                                                  \
+    new->next = rec_list_head;                                                 \
+    new->prev = rec_list_head->prev;                                           \
+    rec_list_head->prev->next = new;                                           \
+    rec_list_head->prev = new;                                                 \
   }
 
 /**
@@ -510,9 +511,8 @@ typedef struct record {
   struct record *next;
   struct record *prev;
 
-  int line;     // Line number
-  int category; // Word category
-  int opcode;   // Opcode number
+  int line;   // Line number. ENCODES max_reg IN HEAD
+  int opcode; // Opcode number. ENCODES opcount IN HEAD
 
   // Operand info
   operand_t operand1;
@@ -530,7 +530,7 @@ typedef struct rec_pool {
 /* Function prototypes */
 void print_usage();
 int init_linebuf();
-void init_record_list();
+int init_record_list();
 
 int init_rec_pool_list();
 rec_pool_t *alloc_rec_pool();
@@ -539,6 +539,8 @@ void free_rec_pool_list();
 void scan_input();
 int parse_input();
 void printir();
+
+record_t *parse_block();
 
 /* ----- Global variables ----- */
 // File
@@ -556,7 +558,7 @@ char c;                    // Current char in line buffer
 token_t token;             // Current token
 
 // Record list for internal representation
-record_t rec_list_head; // CDLL head
+record_t *rec_list_head; // CDLL head
 
 // Record pool list for mass record allocation
 record_t *cur_recp;             // Current rec pool
@@ -665,13 +667,21 @@ int main(int argc, char **argv) {
     scan_input();
   } else {
     // Initialize IR record pool
-    if (init_rec_pool_list() < 0) {
-      return 1;
-    }
+    // if (init_rec_pool_list() < 0) {
+    //   return 1;
+    // }
 
-    init_record_list();
+    // if (init_record_list() < 0) {
+    //   return 1;
+    // }
 
-    int opcount = parse_input();
+    record_t *result = parse_block();
+    int opcount = result->opcode;
+    int max_reg = result->line;
+
+    printf("max reg = %d\n", max_reg);
+    
+    // int opcount = parse_input();
     if (parse_flag) {
       if (opcount < 0) {
         printf("Parse found errors.\n");
@@ -714,7 +724,6 @@ int parse_input() {
   do {
     NEXT_TOKEN();
     cur_recp->line = line_num;
-    cur_recp->category = token.category;
     cur_recp->opcode = token.opcode;
 
     switch (token.category) {
@@ -870,6 +879,209 @@ int parse_input() {
   return opcount;
 }
 
+record_t *parse_block() {
+  // Initialize record pool tracker
+  if (init_rec_pool_list() < 0) {
+    return NULL;
+  }
+
+  // Initialize IR CDLL
+  if (init_record_list() < 0) {
+    return NULL;
+  }
+
+  int src1, src2, src3;
+  int opcount = 0;
+  int max_reg = -1;
+  bool error_flag = false;
+
+  do {
+    NEXT_TOKEN();
+    cur_recp->line = line_num;
+    cur_recp->opcode = token.opcode;
+
+    switch (token.category) {
+    case C_MEMOP: {
+      NEXT_TOKEN();
+      if (token.category == C_REGISTER) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_INTO) {
+          NEXT_TOKEN();
+          if (token.category == C_REGISTER) {
+            src3 = token.constant;
+            NEXT_TOKEN();
+            if (token.category == C_EOL) {
+              cur_recp->operand1.source = src1;
+              cur_recp->operand3.source = src3;
+
+              if (src1 > max_reg) {
+                max_reg = src1;
+              }
+
+              if (src3 > max_reg) {
+                max_reg = src3;
+              }
+
+              RECORD_LIST_INSERT(cur_recp);
+              opcount++;
+              INC_RECP();
+            } else {
+              ERR_STR(EXTRANEOUS)
+            }
+          } else {
+            ERR_STR("Missing target register in load or store.");
+          }
+        } else {
+          ERR_STR("Missing '=>' in load or store.");
+        }
+      } else {
+        ERR_STR("Missing source register in load or store.");
+      }
+      break;
+    }
+
+    case C_LOADI: {
+      NEXT_TOKEN();
+      if (token.category == C_CONSTANT) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_INTO) {
+          NEXT_TOKEN();
+          if (token.category == C_REGISTER) {
+            src3 = token.constant;
+            NEXT_TOKEN();
+            if (token.category == C_EOL) {
+              cur_recp->operand1.source = src1;
+              cur_recp->operand3.source = src3;
+
+              if (src3 > max_reg) {
+                max_reg = src3;
+              }
+
+              RECORD_LIST_INSERT(cur_recp);
+              opcount++;
+              INC_RECP();
+            } else {
+              ERR_STR(EXTRANEOUS)
+            }
+          } else {
+            ERR_STR("Missing register in loadI.");
+          }
+        } else {
+          ERR_STR("Missing '=>' in loadI.");
+        }
+      } else {
+        ERR_STR("Missing constant in loadI.");
+      }
+      break;
+    }
+
+    case C_ARITHOP: {
+      NEXT_TOKEN();
+      if (token.category == C_REGISTER) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_COMMA) {
+          NEXT_TOKEN();
+          if (token.category == C_REGISTER) {
+            src2 = token.constant;
+            NEXT_TOKEN();
+            if (token.category == C_INTO) {
+              NEXT_TOKEN();
+              if (token.category == C_REGISTER) {
+                src3 = token.constant;
+                NEXT_TOKEN();
+                if (token.category == C_EOL) {
+                  cur_recp->operand1.source = src1;
+                  cur_recp->operand2.source = src2;
+                  cur_recp->operand3.source = src3;
+
+                  if (src1 > max_reg) {
+                    max_reg = src1;
+                  }
+
+                  if (src2 > max_reg) {
+                    max_reg = src2;
+                  }
+
+                  if (src3 > max_reg) {
+                    max_reg = src3;
+                  }
+
+                  RECORD_LIST_INSERT(cur_recp);
+                  opcount++;
+                  INC_RECP();
+                } else {
+                  ERR_STR(EXTRANEOUS)
+                }
+              } else {
+                ERR_STR("Missing target register in arithop.");
+              }
+            } else {
+              ERR_STR("Missing '=>' in arithop.");
+            }
+          } else {
+            ERR_STR("Missing 2nd source register in arithop.");
+          }
+        } else {
+          ERR_STR("Missing comma between registers in arithop.");
+        }
+      } else {
+        ERR_STR("Missing 1st source register in arithop.");
+      }
+      break;
+    }
+
+    case C_OUTPUT: {
+      NEXT_TOKEN();
+      if (token.category == C_CONSTANT) {
+        src1 = token.constant;
+        NEXT_TOKEN();
+        if (token.category == C_EOL) {
+          cur_recp->operand1.source = src1;
+
+          RECORD_LIST_INSERT(cur_recp);
+          opcount++;
+          INC_RECP();
+        } else {
+          ERR_STR(EXTRANEOUS);
+        }
+      } else {
+        ERR_STR("Missing constant in output.");
+      }
+      break;
+    }
+
+    case C_NOP: {
+      NEXT_TOKEN();
+      if (token.category == C_EOL) {
+        RECORD_LIST_INSERT(cur_recp);
+        opcount++;
+        INC_RECP();
+      } else {
+        ERR_STR(EXTRANEOUS);
+      }
+      break;
+    }
+
+    default: {
+      break;
+    }
+    }
+  } while (token.category != C_EOF);
+
+  if (error_flag) {
+    return NULL;
+  }
+
+  // NOTE: special encodings for header!
+  rec_list_head->opcode = opcount;
+  rec_list_head->line = max_reg;
+
+  return rec_list_head;
+}
+
 /* Initializes the line buffer for scanning. */
 int init_linebuf() {
   line = calloc(LINE_BUF_LEN, sizeof(char));
@@ -881,9 +1093,16 @@ int init_linebuf() {
 }
 
 /* Initializes the CDLL of ILOC records. */
-void init_record_list() {
-  rec_list_head.prev = &rec_list_head;
-  rec_list_head.next = &rec_list_head;
+int init_record_list() {
+  rec_list_head = malloc(sizeof(record_t));
+  if (rec_list_head == NULL) {
+    return -1;
+  }
+
+  rec_list_head->prev = rec_list_head;
+  rec_list_head->next = rec_list_head;
+
+  return 0;
 }
 
 /*
@@ -892,6 +1111,10 @@ void init_record_list() {
  */
 int init_rec_pool_list() {
   rec_pool_list_head = alloc_rec_pool();
+  if (rec_pool_list_head == NULL) {
+    return -1;
+  }
+
   cur_pool = rec_pool_list_head;
   cur_recp = cur_pool->start;
 
@@ -937,27 +1160,32 @@ void free_rec_pool_list() {
 /* Prints a readable version of the IR. */
 void printir() {
   // Iterate over CDLL of records
-  for (record_t *rec = rec_list_head.next; rec != &rec_list_head;
+  for (record_t *rec = rec_list_head->next; rec != rec_list_head;
        rec = rec->next) {
     printf("%s ", opcodes[rec->opcode]);
 
-    switch (rec->category) {
-    case C_MEMOP:
+    switch (rec->opcode) {
+    case LOAD:
+    case STORE:
       printf("[ sr%d ], [ ], [ sr%d ]", rec->operand1.source,
              rec->operand3.source);
       break;
-    case C_LOADI:
+    case LOADI:
       printf("[ val %d ], [ ], [ sr%d ]", rec->operand1.source,
              rec->operand3.source);
       break;
-    case C_ARITHOP:
+    case ADD:
+    case SUB:
+    case MULT:
+    case LSHIFT:
+    case RSHIFT:
       printf("[ sr%d ], [ sr%d ], [ sr%d ]", rec->operand1.source,
              rec->operand2.source, rec->operand3.source);
       break;
-    case C_OUTPUT:
+    case OUTPUT:
       printf("[ val %d ], [ ], [ ]", rec->operand1.source);
       break;
-    case C_NOP:
+    case NOP:
       printf("[ ], [ ], [ ]");
       break;
     default:

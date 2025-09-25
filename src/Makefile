@@ -1,5 +1,5 @@
 CC      = gcc
-CFLAGS  = -Wall -Wextra -g -O3
+CFLAGS  = -Wall -Wextra -g -O0
 
 OBJ		= 412alloc.o
 EXEC 	= 412alloc

@@ -8,7 +8,7 @@ To run the program:
 2. Call the executable using the below syntax
 
 Command Syntax:
- ./412fe [flags] filename
+ ./412alloc [flags] filename
 
 Required arguments:
     filename is the pathname (absolute or relative) to the input file
