@@ -75,6 +75,13 @@ int main(int argc, char **argv) {
   }
 
   if (test_flag) {
+    record_t *block = parse_block(file);
+    if (block) {
+      print_block(block);
+    } else {
+      printf("NULL block\n");
+    }
+    return 0;
   }
 
   if (rename_flag) {

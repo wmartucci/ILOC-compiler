@@ -27,4 +27,5 @@ record_t *parse_block(FILE *);
 /* Frees the memory associated with the parser's IR. */
 void free_parser();
 
+/* Prints the IR of an ILOC block. */
 void print_block(record_t *head);

@@ -510,11 +510,8 @@ int init_record_list();
 
 int init_rec_pool_list();
 rec_pool_t *alloc_rec_pool();
-void free_parser();
 
 void scan_input();
-
-record_t *parse_block(FILE *);
 
 /* ----- Global variables ----- */
 // File
