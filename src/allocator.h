@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include "operation.h"
 
-void reg_rename(FILE *);
-void allocate(FILE *, int);
+/* Runs the renaming algorithm on a given IR. Returns MAXLIVE. */
+int rename_registers(record_t *);
+void allocate_registers(FILE *, int);

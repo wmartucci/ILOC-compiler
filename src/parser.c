@@ -2,7 +2,6 @@
 #include <ctype.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -462,18 +461,6 @@
 #define C_INTO 8
 #define C_EOF 9
 #define C_EOL 10
-
-// Opcode indices
-#define LOAD 0
-#define STORE 1
-#define LOADI 2
-#define ADD 3
-#define SUB 4
-#define MULT 5
-#define LSHIFT 6
-#define RSHIFT 7
-#define OUTPUT 8
-#define NOP 9
 
 #define EXTRANEOUS "Extraneous token after valid operation."
 
