@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+// Define the opcodes array (declared as extern in operation.h)
+char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
+                     "mult", "lshift", "rshift", "output", "nop"};
+
 void print_usage();
 
 int main(int argc, char **argv) {
@@ -84,14 +88,17 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  record_t *block = parse_block(file);
+
   if (rename_flag) {
-    // rename(input);
-    printf("RENAME\n");
+    rename_registers(block);
+    print_iloc(block, 1);
   } else {
     // allocate(input, numreg);
     printf("ALLOCATE\n");
   }
 
+  free_parser();
   fclose(file);
   return 0;
 }

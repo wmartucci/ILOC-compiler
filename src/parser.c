@@ -465,10 +465,6 @@
 #define EXTRANEOUS "Extraneous token after valid operation."
 
 /* String maps */
-// Opcodes
-char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
-                     "mult", "lshift", "rshift", "output", "nop"};
-
 // Other tokens
 char *alt_lexemes[4] = {",", "=>", "", "\\n"};
 

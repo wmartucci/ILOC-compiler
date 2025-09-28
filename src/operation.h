@@ -13,6 +13,8 @@
 #define OUTPUT 8
 #define NOP 9
 
+extern char *opcodes[11];
+
 /* Op record CDLL */
 typedef struct operand
 {
