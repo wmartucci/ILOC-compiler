@@ -91,8 +91,9 @@ int main(int argc, char **argv) {
   record_t *block = parse_block(file);
 
   if (rename_flag) {
-    rename_registers(block);
-    print_iloc(block, 1);
+    int maxlive = rename_registers(block);
+    printf("// MAXLIVE: %d\n", maxlive);
+    print_iloc(block, VIRTUAL);
   } else {
     // allocate(input, numreg);
     printf("ALLOCATE\n");
