@@ -1,6 +1,8 @@
 #include "allocator.h"
+#include "stack.h"
 #include <assert.h>
 #include <stdlib.h>
+
 
 /* Assigns a virtual register to a use operand. */
 #define RENAME_USE(operand, sr_vr, lu)                                         \
@@ -38,15 +40,11 @@
 /* Updates the last use array. */
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
 
-int numlive; // Current number of live ranges
-int maxlive; // Maximum number of live ranges
-int vr;      // Current virtual register number
-
 /* Assigns a virtual register to each live range. */
 int rename_registers(record_t *block) {
-  numlive = 0;
-  maxlive = 0;
-  vr = 0;
+  int numlive = 0;
+  int maxlive = 0;
+  int vr = 0;
 
   // Retrieve specially encoded info from CDLL head.
   int index = block->opcode;     // ->opcode = opcount
@@ -172,4 +170,43 @@ void print_iloc(record_t *block, int regtype) {
 
     printf("\n");
   }
+}
+
+int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
+  // Initialize stack
+  stack *s = init_stack(num_prs);
+
+  // Initialize maps
+  int *vr_pr = malloc(sizeof(int) * num_vrs);
+  int *pr_vr = malloc(sizeof(int) * num_prs);
+  int *pr_nu = malloc(sizeof(int) * num_prs);
+
+  if (!vr_pr || !pr_vr || !pr_nu) {
+    perror("malloc");
+    free(vr_pr);
+    free(pr_vr);
+    free(pr_nu);
+    return -1;
+  }
+
+  for (int vr = 0; vr < num_vrs; vr++) {
+    vr_pr[vr] = -1;
+  }
+
+  for (int pr = 0; pr < num_prs; pr++) {
+    pr_vr[pr] = -1;
+    pr_nu[pr] = -1;
+    push(s, pr);
+  }
+
+  // Iterate over block
+  for (record_t *op = block->next; op != block; op = op->next) {
+    
+  }
+
+  free(vr_pr);
+  free(pr_vr);
+  free(pr_nu);
+  free(s);
+  return 0;
 }

@@ -1,6 +1,5 @@
 #include "allocator.h"
 #include "parser.h"
-#include "stack.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,16 +52,16 @@ int main(int argc, char **argv) {
   int argind = optind;
 
   // Number of registers
-  int numreg;
+  int num_prs;
 
   // Look for register number
   if (!rename_flag) {
-    numreg = atoi(argv[argind]);
+    num_prs = atoi(argv[argind]);
 
-    if (numreg < 3 || numreg > 64) {
+    if (num_prs < 3 || num_prs > 64) {
       fprintf(stderr,
               "ERROR: register number must be between 3 and 64 (given %d)\n",
-              numreg);
+              num_prs);
       return 1;
     }
 
@@ -88,13 +87,18 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  int maxlive = rename_registers(block);
+
   if (rename_flag) {
-    int maxlive = rename_registers(block);
     printf("// MAXLIVE: %d\n", maxlive);
     print_iloc(block, VIRTUAL);
   } else {
-    // allocate(input, numreg);
-    printf("ALLOCATE\n");
+    int num_vrs = block->line;
+    if (allocate_registers(block, num_prs, num_vrs, maxlive) < 0) {
+      fprintf(stderr, "allocation error\n");
+      return 1;
+    }
+    print_iloc(block, PHYSICAL);
   }
 
   free_parser();
