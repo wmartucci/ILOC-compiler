@@ -113,6 +113,9 @@ int rename_registers(record_t *block) {
 
   free(sr_vr);
   free(lu);
+
+  // Encode number of VRs in 'line'
+  block->line = vr;
   return maxlive;
 }
 

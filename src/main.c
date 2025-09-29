@@ -89,6 +89,10 @@ int main(int argc, char **argv) {
   }
 
   record_t *block = parse_block(file);
+  if (block == NULL) {
+    printf("Parse found errors. Terminating.\n");
+    return 1;
+  }
 
   if (rename_flag) {
     int maxlive = rename_registers(block);
