@@ -1,0 +1,42 @@
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int size;
+
+struct stack {
+  int top;   // Index of the top element in the stack
+  int arr[]; // Array to store stack elements
+};
+
+struct stack *init_stack(int maxsize) {
+  size = maxsize;
+
+  struct stack *s = malloc(sizeof(struct stack) + size * (sizeof(int)));
+  if (s == NULL) {
+    perror("malloc");
+    return NULL;
+  }
+
+  s->top = -1;
+  return s;
+}
+
+void push(struct stack *s, int value) {
+  if (s->top == size - 1) {
+    fprintf(stderr, "Stack overflow\n");
+    return;
+  }
+  s->top++;
+  s->arr[s->top] = value;
+}
+
+int pop(struct stack *s) {
+  if (s->top == -1) {
+    fprintf(stderr, "Stack underflow\n");
+    return -1;
+  }
+  int topval = s->arr[s->top];
+  s->top--;
+  return topval;
+}

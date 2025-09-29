@@ -1,5 +1,6 @@
 #include "allocator.h"
 #include "parser.h"
+#include "stack.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,13 +80,6 @@ int main(int argc, char **argv) {
   }
 
   if (test_flag) {
-    record_t *block = parse_block(file);
-    if (block) {
-      print_block(block);
-    } else {
-      printf("NULL block\n");
-    }
-    return 0;
   }
 
   record_t *block = parse_block(file);
