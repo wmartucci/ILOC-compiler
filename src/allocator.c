@@ -3,6 +3,10 @@
 #include <assert.h>
 #include <stdlib.h>
 
+#define WSIZE sizeof(void *)
+
+bool marked[MAX_REGS];
+int marked_regs[3];
 
 /* Assigns a virtual register to a use operand. */
 #define RENAME_USE(operand, sr_vr, lu)                                         \
@@ -39,6 +43,12 @@
 
 /* Updates the last use array. */
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
+
+/* Resets the marked array and the marked_regs index. */
+static inline void reset_marked(int *idx);
+
+/* Marks a register as used. */
+static inline void mark(int reg, int *idx);
 
 /* Assigns a virtual register to each live range. */
 int rename_registers(record_t *block) {
@@ -117,6 +127,63 @@ int rename_registers(record_t *block) {
   return maxlive;
 }
 
+int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
+  int spilloc = 32768; // Start address of spill region
+  int markidx = 0;     // Index into marked_regs
+
+  // Initialize stack
+  stack *s = init_stack(num_prs);
+
+  // Initialize maps
+  int *vr_pr = malloc(sizeof(int) * num_vrs);
+  int *pr_vr = malloc(sizeof(int) * num_prs);
+  int *vr_spilloc = malloc(sizeof(int) * num_vrs);
+  int *pr_nu = malloc(sizeof(int) * num_prs);
+
+  if (!vr_pr || !vr_spilloc || !pr_vr || !pr_nu) {
+    perror("malloc");
+    free(vr_pr);
+    free(pr_vr);
+    free(vr_spilloc);
+    free(pr_nu);
+    free(s);
+    return -1;
+  }
+
+  for (int vr = 0; vr < num_vrs; vr++) {
+    vr_pr[vr] = -1;
+  }
+
+  for (int pr = 0; pr < num_prs; pr++) {
+    pr_vr[pr] = -1;
+    pr_nu[pr] = -1;
+    push(s, pr);
+  }
+
+  // Iterate over block
+  for (record_t *op = block->next; op != block; op = op->next) {
+  }
+
+  free(vr_pr);
+  free(pr_vr);
+  free(vr_spilloc);
+  free(pr_nu);
+  free(s);
+  return 0;
+}
+
+static inline void reset_marked(int *idx) {
+  for (int i = 0; i < *idx; i++) {
+    marked[marked_regs[i]] = false;
+  }
+  *idx = 0;
+}
+
+static inline void mark(int reg, int *idx) {
+  marked[reg] = true;
+  marked_regs[(*idx)++] = reg;
+}
+
 void print_iloc(record_t *block, int regtype) {
   assert(regtype >= SOURCE && regtype <= PHYSICAL);
 
@@ -170,43 +237,4 @@ void print_iloc(record_t *block, int regtype) {
 
     printf("\n");
   }
-}
-
-int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
-  // Initialize stack
-  stack *s = init_stack(num_prs);
-
-  // Initialize maps
-  int *vr_pr = malloc(sizeof(int) * num_vrs);
-  int *pr_vr = malloc(sizeof(int) * num_prs);
-  int *pr_nu = malloc(sizeof(int) * num_prs);
-
-  if (!vr_pr || !pr_vr || !pr_nu) {
-    perror("malloc");
-    free(vr_pr);
-    free(pr_vr);
-    free(pr_nu);
-    return -1;
-  }
-
-  for (int vr = 0; vr < num_vrs; vr++) {
-    vr_pr[vr] = -1;
-  }
-
-  for (int pr = 0; pr < num_prs; pr++) {
-    pr_vr[pr] = -1;
-    pr_nu[pr] = -1;
-    push(s, pr);
-  }
-
-  // Iterate over block
-  for (record_t *op = block->next; op != block; op = op->next) {
-    
-  }
-
-  free(vr_pr);
-  free(pr_vr);
-  free(pr_nu);
-  free(s);
-  return 0;
 }

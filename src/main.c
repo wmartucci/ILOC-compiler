@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
   if (!rename_flag) {
     num_prs = atoi(argv[argind]);
 
-    if (num_prs < 3 || num_prs > 64) {
+    if (num_prs < MIN_REGS || num_prs > MAX_REGS) {
       fprintf(stderr,
               "ERROR: register number must be between 3 and 64 (given %d)\n",
               num_prs);
@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
   } else {
     int num_vrs = block->line;
     if (allocate_registers(block, num_prs, num_vrs, maxlive) < 0) {
-      fprintf(stderr, "allocation error\n");
+      fprintf(stderr, "Allocation error\n");
       return 1;
     }
     print_iloc(block, PHYSICAL);

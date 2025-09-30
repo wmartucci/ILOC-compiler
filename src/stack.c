@@ -31,8 +31,10 @@ void push(struct stack *s, int value) {
   s->arr[s->top] = value;
 }
 
+bool isEmpty(struct stack *s) { return s->top == -1; }
+
 int pop(struct stack *s) {
-  if (s->top == -1) {
+  if (isEmpty(s)) {
     fprintf(stderr, "Stack underflow\n");
     return -1;
   }

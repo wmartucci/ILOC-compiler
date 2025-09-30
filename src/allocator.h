@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include "operation.h"
 
+#define MIN_REGS 3
+#define MAX_REGS 64
+
 /* Runs the renaming algorithm on a given IR. Returns MAXLIVE and encodes numVRs in ->line. */
 int rename_registers(record_t *);
 int allocate_registers(record_t *, int, int, int);
