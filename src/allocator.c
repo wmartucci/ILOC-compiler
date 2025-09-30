@@ -5,8 +5,17 @@
 
 #define WSIZE sizeof(void *)
 
-bool marked[MAX_REGS];
-int marked_regs[3];
+bool marked[MAX_REGS]; // Bit vector of marked PRs
+int marked_regs[3];    // Marked registers in current allocator iteration
+int spilloc = 32768;   // Start address of spill region
+int spillreg;          // Reserved register for spill addresses
+stack *s;              // Register stack
+
+// Allocator algorithm bookkeeping maps
+int *vr_pr;
+int *pr_vr;
+int *vr_spilloc;
+int *pr_nu;
 
 /* Assigns a virtual register to a use operand. */
 #define RENAME_USE(operand, sr_vr, lu)                                         \
@@ -43,6 +52,12 @@ int marked_regs[3];
 
 /* Updates the last use array. */
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
+
+/* "Allocates" a physical register, spilling if necessary. */
+static inline int get_pr(int vr, int nu, int num_prs);
+
+/* Returns the unmarked physical register with the greatest NU value. */
+static inline int get_vic_reg(int num_prs);
 
 /* Resets the marked array and the marked_regs index. */
 static inline void reset_marked(int *idx);
@@ -128,17 +143,23 @@ int rename_registers(record_t *block) {
 }
 
 int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
-  int spilloc = 32768; // Start address of spill region
-  int markidx = 0;     // Index into marked_regs
+  // Check if we'll need to spill at some point
+  if (maxlive > num_prs) {
+    spillreg = num_prs - 1;
+    // Adjust num_prs to exclude the spill register
+    num_prs--;
+  }
+
+  int markidx = 0; // Index into marked_regs
 
   // Initialize stack
-  stack *s = init_stack(num_prs);
+  s = init_stack(num_prs);
 
   // Initialize maps
-  int *vr_pr = malloc(sizeof(int) * num_vrs);
-  int *pr_vr = malloc(sizeof(int) * num_prs);
-  int *vr_spilloc = malloc(sizeof(int) * num_vrs);
-  int *pr_nu = malloc(sizeof(int) * num_prs);
+  vr_pr = malloc(sizeof(int) * num_vrs);
+  pr_vr = malloc(sizeof(int) * num_prs);
+  vr_spilloc = malloc(sizeof(int) * num_vrs);
+  pr_nu = malloc(sizeof(int) * num_prs);
 
   if (!vr_pr || !vr_spilloc || !pr_vr || !pr_nu) {
     perror("malloc");
@@ -162,7 +183,7 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
 
   // Iterate over block
   for (record_t *op = block->next; op != block; op = op->next) {
-    
+    reset_marked(&markidx);
   }
 
   free(vr_pr);
@@ -171,6 +192,40 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
   free(pr_nu);
   free(s);
   return 0;
+}
+
+static inline int get_pr(int vr, int nu, int num_prs) {
+  int pr;
+  if (!isEmpty(s)) {
+    pr = pop(s);
+  } else {
+    pr = get_vic_reg(num_prs);
+    assert(pr >= 0);
+
+    // TODO: implement this function!
+    spill(pr);
+  }
+
+  // Update maps for new PR
+  vr_pr[vr] = pr;
+  pr_vr[pr] = vr;
+  pr_nu[pr] = nu;
+}
+
+static inline int get_vic_reg(int num_prs) {
+  int vic_reg = -1;
+  int max_nu = -1;
+
+  for (int pr = 0; pr < num_prs; pr++) {
+    // Find unmarked PR with highest NU
+    int nu = pr_nu[pr];
+    if (nu > max_nu && !marked[pr]) {
+      max_nu = nu;
+      vic_reg = pr;
+    }
+  }
+
+  return vic_reg;
 }
 
 static inline void reset_marked(int *idx) {
