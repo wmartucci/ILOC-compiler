@@ -162,6 +162,7 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
 
   // Iterate over block
   for (record_t *op = block->next; op != block; op = op->next) {
+    
   }
 
   free(vr_pr);
