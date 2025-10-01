@@ -163,12 +163,7 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
 
   if (!vr_pr || !vr_spilloc || !pr_vr || !pr_nu) {
     perror("malloc");
-    free(vr_pr);
-    free(pr_vr);
-    free(vr_spilloc);
-    free(pr_nu);
-    free(s);
-    return -1;
+    exit(1);
   }
 
   for (int vr = 0; vr < num_vrs; vr++) {
@@ -293,4 +288,11 @@ void print_iloc(record_t *block, int regtype) {
 
     printf("\n");
   }
+}
+
+static inline void insert_op_before(record_t *new, record_t *successor) {
+  new->next = successor;
+  new->prev = successor->prev;
+  successor->prev->next = new;
+  successor->prev = new;
 }

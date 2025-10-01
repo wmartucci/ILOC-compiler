@@ -101,7 +101,12 @@ int main(int argc, char **argv) {
     print_iloc(block, PHYSICAL);
   }
 
+  /* free_parser frees the pools created during parsing. freepools frees the
+   * record pools created by allocator during spills and restores. It's not
+   * great, I know; but, it's too dangerous to go back and edit the parser now
+   */
   free_parser();
+  free_allocator_pools();
   fclose(file);
   return 0;
 }

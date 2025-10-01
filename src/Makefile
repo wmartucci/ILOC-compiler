@@ -1,7 +1,7 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -g -O3
 
-OBJS    = main.o parser.o allocator.o stack.o
+OBJS    = main.o parser.o allocator.o stack.o operation.o
 EXEC 	= 412alloc
 
 all: build
