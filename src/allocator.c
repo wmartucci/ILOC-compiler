@@ -5,11 +5,10 @@
 
 #define WSIZE sizeof(void *)
 
-bool marked[MAX_REGS]; // Bit vector of marked PRs
-int marked_regs[3];    // Marked registers in current allocator iteration
-int spilloc = 32768;   // Start address of spill region
-int spillreg;          // Reserved register for spill addresses
-stack *s;              // Register stack
+int spilloc = 32768; // Start address of spill region
+int spillreg;        // Reserved register for spill addresses
+stack *s;            // Register stack
+int marked_reg = -1;
 
 // Allocator algorithm bookkeeping maps
 int *vr_pr;
@@ -54,16 +53,16 @@ int *pr_nu;
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
 
 /* "Allocates" a physical register, spilling if necessary. */
-static inline int get_pr(int vr, int nu, int num_prs);
+static inline int get_pr(int vr, int nu, int num_prs, record_t *next_op);
+
+/* Stores a physical register in ILOC memory and inserts operations to perform
+ * it. */
+static inline void spill(int pr, record_t *next_op);
 
 /* Returns the unmarked physical register with the greatest NU value. */
 static inline int get_vic_reg(int num_prs);
 
-/* Resets the marked array and the marked_regs index. */
-static inline void reset_marked(int *idx);
-
-/* Marks a register as used. */
-static inline void mark(int reg, int *idx);
+static inline void insert_op_before(record_t *new, record_t *successor);
 
 /* Assigns a virtual register to each live range. */
 int rename_registers(record_t *block) {
@@ -150,8 +149,6 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
     num_prs--;
   }
 
-  int markidx = 0; // Index into marked_regs
-
   // Initialize stack
   s = init_stack(num_prs);
 
@@ -178,7 +175,30 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
 
   // Iterate over block
   for (record_t *op = block->next; op != block; op = op->next) {
-    reset_marked(&markidx);
+    marked_reg = -1;
+
+    switch (op->opcode) {
+    case LOAD:
+      // uses: 1
+      // def: 3
+      break;
+    case LOADI:
+      // def: 3
+      break;
+    case STORE:
+      // uses: 1, 3
+      break;
+    case ADD:
+    case SUB:
+    case MULT:
+    case LSHIFT:
+    case RSHIFT:
+      // uses: 1, 2
+      // def: 3
+      break;
+    default:
+      break;
+    }
   }
 
   free(vr_pr);
@@ -189,7 +209,7 @@ int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
   return 0;
 }
 
-static inline int get_pr(int vr, int nu, int num_prs) {
+static inline int get_pr(int vr, int nu, int num_prs, record_t *next_op) {
   int pr;
   if (!isEmpty(s)) {
     pr = pop(s);
@@ -197,14 +217,36 @@ static inline int get_pr(int vr, int nu, int num_prs) {
     pr = get_vic_reg(num_prs);
     assert(pr >= 0);
 
-    // TODO: implement this function!
-    spill(pr);
+    spill(pr, next_op);
   }
 
   // Update maps for new PR
   vr_pr[vr] = pr;
   pr_vr[pr] = vr;
   pr_nu[pr] = nu;
+}
+
+static inline void spill(int pr, record_t *next_op) {
+  // Update maps to reflect spill
+  int vr = pr_vr[pr];
+  vr_spilloc[vr] = spilloc;
+  vr_pr[vr] = -1;
+
+  // Insert: loadI {spill location} => {spill register}
+  record_t *loadI = getrecord();
+  loadI->opcode = LOADI;
+  loadI->operand1.source = spilloc;
+  loadI->operand3.physical = spillreg;
+  insert_op_before(loadI, next_op);
+
+  // Insert: store {victim register} => {spill register}
+  record_t *store = getrecord();
+  store->opcode = STORE;
+  store->operand1.physical = pr;
+  store->operand3.physical = spillreg;
+  insert_op_before(store, next_op);
+
+  spilloc += WSIZE;
 }
 
 static inline int get_vic_reg(int num_prs) {
@@ -214,25 +256,13 @@ static inline int get_vic_reg(int num_prs) {
   for (int pr = 0; pr < num_prs; pr++) {
     // Find unmarked PR with highest NU
     int nu = pr_nu[pr];
-    if (nu > max_nu && !marked[pr]) {
+    if (nu > max_nu && pr != marked_reg) {
       max_nu = nu;
       vic_reg = pr;
     }
   }
 
   return vic_reg;
-}
-
-static inline void reset_marked(int *idx) {
-  for (int i = 0; i < *idx; i++) {
-    marked[marked_regs[i]] = false;
-  }
-  *idx = 0;
-}
-
-static inline void mark(int reg, int *idx) {
-  marked[reg] = true;
-  marked_regs[(*idx)++] = reg;
 }
 
 void print_iloc(record_t *block, int regtype) {
@@ -295,4 +325,20 @@ static inline void insert_op_before(record_t *new, record_t *successor) {
   new->prev = successor->prev;
   successor->prev->next = new;
   successor->prev = new;
+}
+
+static inline void alloc_use(record_t *op, operand_t *operand, int num_prs) {
+  int vr = operand->virtual;
+  int pr = vr_pr[vr];
+
+  // vr is not currently in a pr
+  if (pr < 0) {
+    operand->physical = get_pr(vr, operand->next_use, num_prs, op);
+    if (vr_spilloc[vr] >= 0) {
+      // restore();
+    }
+  } else {
+    operand->physical = pr;
+  }
+  marked_reg = marked_reg < 0 ? pr : marked_reg;
 }
