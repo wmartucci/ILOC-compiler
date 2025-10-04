@@ -42,3 +42,10 @@ int pop(struct stack *s) {
   s->top--;
   return topval;
 }
+
+void print_stack(struct stack *s) {
+  printf("STACK TOP\n");
+  for (int i = s->top; i >= 0; i--) {
+    printf("%d\n", s->arr[i]);
+  }
+}
