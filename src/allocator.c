@@ -16,41 +16,14 @@ int *pr_vr;
 int *vr_spilloc;
 int *pr_nu;
 
-/* Assigns a virtual register to a use operand. */
-#define RENAME_USE(operand, sr_vr, lu)                                         \
-  {                                                                            \
-    int sr = operand->source;                                                  \
-    if (sr_vr[sr] < 0) {                                                       \
-      /* No VR --> first use --> new live range */                             \
-      if (++numlive > maxlive) {                                               \
-        maxlive = numlive;                                                     \
-      }                                                                        \
-      sr_vr[sr] = vr++;                                                        \
-    }                                                                          \
-                                                                               \
-    operand->virtual = sr_vr[sr];                                              \
-    operand->next_use = lu[sr];                                                \
-  }
-
-/* Assigns a virtual register to a def operand. */
-#define RENAME_DEF(operand, sr_vr, lu)                                         \
-  {                                                                            \
-    int sr = operand->source;                                                  \
-    if (sr_vr[sr] < 0) {                                                       \
-      sr_vr[sr] = vr++;                                                        \
-    } else {                                                                   \
-      /* Has VR --> there's a use below this --> decrement numlive */          \
-      numlive--;                                                               \
-    }                                                                          \
-                                                                               \
-    operand->virtual = sr_vr[sr];                                              \
-    operand->next_use = lu[sr];                                                \
-    sr_vr[operand->source] = -1;                                               \
-    lu[operand->source] = -1;                                                  \
-  }
-
 /* Updates the last use array. */
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
+
+static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *maxlive, int *vr);
+
+static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *vr);
 
 /* "Allocates" a physical register, spilling if necessary. */
 static inline int get_pr(int vr, int nu, int num_prs, record_t *next_op);
@@ -64,7 +37,6 @@ static inline int get_vic_reg(int num_prs);
 
 static inline void insert_op_before(record_t *new, record_t *successor);
 
-/* Assigns a virtual register to each live range. */
 int rename_registers(record_t *block) {
   int numlive = 0;
   int maxlive = 0;
@@ -100,18 +72,18 @@ int rename_registers(record_t *block) {
     // Assign a virtual register to each live range
     switch (op->opcode) {
     case LOAD:
-      RENAME_DEF((&op->operand3), sr_vr, lu);
-      RENAME_USE((&op->operand1), sr_vr, lu);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
+      rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       UPDATE_LU((op->operand3), lu, index);
       break;
     case LOADI:
-      RENAME_DEF((&op->operand3), sr_vr, lu);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
       UPDATE_LU((op->operand3), lu, index);
       break;
     case STORE:
-      RENAME_USE((&op->operand1), sr_vr, lu);
-      RENAME_USE((&op->operand3), sr_vr, lu);
+      rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
+      rename_use((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       UPDATE_LU((op->operand3), lu, index);
       break;
@@ -120,9 +92,9 @@ int rename_registers(record_t *block) {
     case MULT:
     case LSHIFT:
     case RSHIFT:
-      RENAME_DEF((&op->operand3), sr_vr, lu);
-      RENAME_USE((&op->operand1), sr_vr, lu);
-      RENAME_USE((&op->operand2), sr_vr, lu);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
+      rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
+      rename_use((&op->operand2), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       UPDATE_LU((op->operand2), lu, index);
       UPDATE_LU((op->operand3), lu, index);
@@ -140,6 +112,7 @@ int rename_registers(record_t *block) {
   block->line = vr;
   return maxlive;
 }
+
 
 int allocate_registers(record_t *block, int num_prs, int num_vrs, int maxlive) {
   // Check if we'll need to spill at some point
@@ -341,4 +314,35 @@ static inline void alloc_use(record_t *op, operand_t *operand, int num_prs) {
     operand->physical = pr;
   }
   marked_reg = marked_reg < 0 ? pr : marked_reg;
+}
+
+static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *maxlive, int *vr) {
+  int sr = operand->source;
+  if (sr_vr[sr] < 0) {
+    /* No VR --> first use --> new live range */
+    if (++(*numlive) > *maxlive) {
+      *maxlive = *numlive;
+    }
+    sr_vr[sr] = (*vr)++;
+  }
+
+  operand->virtual = sr_vr[sr];
+  operand->next_use = lu[sr];
+}
+
+static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *vr) {
+  int sr = operand->source;
+  if (sr_vr[sr] < 0) {
+    sr_vr[sr] = (*vr)++;
+  } else {
+    /* Has VR --> there's a use below this --> decrement numlive */
+    (*numlive)--;
+  }
+
+  operand->virtual = sr_vr[sr];
+  operand->next_use = lu[sr];
+  sr_vr[operand->source] = -1;
+  lu[operand->source] = -1;
 }
