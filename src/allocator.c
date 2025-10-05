@@ -94,11 +94,9 @@ int rename_registers(record_t *block) {
       rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
       rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
-      UPDATE_LU((op->operand3), lu, index);
       break;
     case LOADI:
       rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
-      UPDATE_LU((op->operand3), lu, index);
       break;
     case STORE:
       rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
@@ -116,7 +114,6 @@ int rename_registers(record_t *block) {
       rename_use((&op->operand2), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       UPDATE_LU((op->operand2), lu, index);
-      UPDATE_LU((op->operand3), lu, index);
       break;
     default:
       break;
