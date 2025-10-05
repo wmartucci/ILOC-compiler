@@ -65,5 +65,4 @@ void free_allocator_pools() {
     free(cur);
     cur = next;
   }
-  free(head);
 }
