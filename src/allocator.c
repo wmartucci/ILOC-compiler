@@ -173,6 +173,8 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
     oper2 = &op->operand2;
     oper3 = &op->operand3;
 
+    printf("// (%d, %d, %d)\n", oper1->virtual, oper2->virtual, oper3->virtual);
+
     switch (op->opcode) {
     case LOAD:
       // uses: 1
@@ -266,7 +268,7 @@ static inline int get_vic_reg() {
   for (int pr = 0; pr < num_prs; pr++) {
     // Find unmarked PR with highest NU
     int nu = pr_nu[pr];
-    if (nu > max_nu && pr != marked_reg) {
+    if (nu >= max_nu && pr != marked_reg) {
       max_nu = nu;
       vic_reg = pr;
     }
