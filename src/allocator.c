@@ -3,7 +3,8 @@
 #include <assert.h>
 #include <stdlib.h>
 
-#define WSIZE sizeof(void *)
+#define DEBUG (false)
+#define WSIZE (sizeof(void *))
 
 int spilloc = 32768; // Start address of spill region
 int spillreg = -1;   // Reserved register for spill addresses
@@ -42,7 +43,7 @@ static inline void spill(int pr, record_t *op);
 static inline void restore(int vr, int pr, record_t *op);
 
 /* Checks if an operand has a last use register, freeing it if so. */
-static inline void checkfree_lu(operand_t *operand, record_t *op);
+static inline void checkfree_lu(operand_t *operand);
 
 /* Allocates a def register. */
 static inline void alloc_def(record_t *op, operand_t *operand);
@@ -173,14 +174,12 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
     oper2 = &op->operand2;
     oper3 = &op->operand3;
 
-    printf("// (%d, %d, %d)\n", oper1->virtual, oper2->virtual, oper3->virtual);
-
     switch (op->opcode) {
     case LOAD:
       // uses: 1
       // def: 3
       alloc_use(op, oper1);
-      checkfree_lu(oper1, op);
+      checkfree_lu(oper1);
       alloc_def(op, oper3);
       break;
     case LOADI:
@@ -191,8 +190,8 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
       // uses: 1, 3
       alloc_use(op, oper1);
       alloc_use(op, oper3);
-      checkfree_lu(oper1, op);
-      checkfree_lu(oper3, op);
+      checkfree_lu(oper1);
+      checkfree_lu(oper3);
       break;
     case ADD:
     case SUB:
@@ -203,15 +202,17 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
       // def: 3
       alloc_use(op, oper1);
       alloc_use(op, oper2);
-      checkfree_lu(oper1, op);
-      checkfree_lu(oper2, op);
+      checkfree_lu(oper1);
+      checkfree_lu(oper2);
       alloc_def(op, oper3);
       break;
     default:
       break;
     }
 
-    checkmaps();
+    if (DEBUG) {
+      checkmaps();
+    }
   }
 
   free(vr_pr);
@@ -317,10 +318,9 @@ static inline void restore(int vr, int pr, record_t *op) {
   vr_spilloc[vr] = -1;
 }
 
-static inline void checkfree_lu(operand_t *operand, record_t *op) {
+static inline void checkfree_lu(operand_t *operand) {
   int pr = operand->physical;
   if (operand->next_use == -1 && pr_vr[pr] != -1) {
-    printf("// %d: freeing pr%d\n", op->line, pr);
     vr_pr[pr_vr[pr]] = -1;
     pr_vr[pr] = -1;
     pr_nu[pr] = -1;

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#define TEST (false)
+
 // Define the opcodes array (declared as extern in operation.h)
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
                      "mult", "lshift", "rshift", "output", "nop"};
@@ -25,8 +27,6 @@ int main(int argc, char **argv) {
   opterr = 0;
 
   bool rename_flag = false;
-
-  bool test_flag = false;
 
   /* ----- Command line parsing ----- */
   while ((c = getopt(argc, argv, "hx")) != -1) {
@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (test_flag) {
+  if (TEST) {
   }
 
   record_t *block = parse_block(file);
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
    * great, I know; but, it's too dangerous to go back and edit the parser now
    */
   free_parser();
-  free_allocator_pools();
+  free_allocator();
   fclose(file);
   return 0;
 }

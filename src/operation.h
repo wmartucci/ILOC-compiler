@@ -44,6 +44,6 @@ typedef struct record
 } record_t;
 
 record_t *getrecord();
-void free_allocator_pools();
+void free_allocator();
 
 #endif /* OPERATION_H */

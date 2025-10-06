@@ -51,7 +51,7 @@ record_t *getrecord() {
   return recp++;
 }
 
-void free_allocator_pools() {
+void free_allocator() {
   if (head == NULL) {
     return;
   }
