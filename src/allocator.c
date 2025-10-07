@@ -30,7 +30,7 @@ static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
                               int *numlive, int *maxlive, int *vr);
 
 static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
-                              int *numlive, int *vr);
+                              int *numlive, int *maxlive, int *vr);
 
 /* Allocates a use register. */
 static inline void alloc_use(record_t *op, operand_t *operand);
@@ -98,12 +98,12 @@ int rename_registers(record_t *block) {
     // Assign a virtual register to each live range
     switch (op->opcode) {
     case LOAD:
-      rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
       rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       break;
     case LOADI:
-      rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
       break;
     case STORE:
       rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
@@ -116,7 +116,7 @@ int rename_registers(record_t *block) {
     case MULT:
     case LSHIFT:
     case RSHIFT:
-      rename_def((&op->operand3), sr_vr, lu, &numlive, &vr);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
       rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
       rename_use((&op->operand2), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
@@ -482,8 +482,9 @@ void ps() { print_stack(s); }
 static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
                               int *numlive, int *maxlive, int *vr) {
   int sr = operand->source;
+
+  // First use we've seen --> end of "new" live range
   if (sr_vr[sr] < 0) {
-    /* No VR --> first use --> new live range */
     if (++(*numlive) > *maxlive) {
       *maxlive = *numlive;
     }
@@ -495,12 +496,17 @@ static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
 }
 
 static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
-                              int *numlive, int *vr) {
+                              int *numlive, int *maxlive, int *vr) {
   int sr = operand->source;
+  // Has no use below it
   if (sr_vr[sr] < 0) {
     sr_vr[sr] = (*vr)++;
+
+    if (*numlive == *maxlive) {
+      (*maxlive)++;
+    }
   } else {
-    /* Has VR --> there's a use below this --> decrement numlive */
+    // Has a use below it --> start of a live range --> decrement numlive
     (*numlive)--;
   }
 
