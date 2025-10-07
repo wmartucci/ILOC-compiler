@@ -20,6 +20,9 @@ int *pr_vr;
 int *vr_spilloc;
 int *pr_nu;
 
+// Used to debug
+int opnum = 0;
+
 /* Updates the last use array. */
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
 
@@ -55,7 +58,10 @@ static inline void insert_op_before(record_t *new, record_t *successor);
 
 static inline void checkmaps();
 
-void pmaps();
+static inline void checknu();
+
+void pm();
+void ps();
 
 int rename_registers(record_t *block) {
   int numlive = 0;
@@ -169,6 +175,8 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
 
   // Iterate over block
   for (record_t *op = block->next; op != block; op = op->next) {
+    opnum++;
+
     marked_reg = -1;
     oper1 = &op->operand1;
     oper2 = &op->operand2;
@@ -212,6 +220,7 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
 
     if (DEBUG) {
       checkmaps();
+      checknu();
     }
   }
 
@@ -235,6 +244,9 @@ static inline void alloc_use(record_t *op, operand_t *operand) {
       restore(vr, pr, op);
     }
   }
+
+  // Update next use
+  pr_nu[pr] = operand->next_use;
 
   // Update operand's pr field
   operand->physical = pr;
@@ -321,6 +333,7 @@ static inline void restore(int vr, int pr, record_t *op) {
 static inline void checkfree_lu(operand_t *operand) {
   int pr = operand->physical;
   if (operand->next_use == -1 && pr_vr[pr] != -1) {
+    // printf("// FREE vr%d pr%d\n", pr_vr[pr], pr);
     vr_pr[pr_vr[pr]] = -1;
     pr_vr[pr] = -1;
     pr_nu[pr] = -1;
@@ -330,8 +343,17 @@ static inline void checkfree_lu(operand_t *operand) {
 
 static inline void alloc_def(record_t *op, operand_t *operand) {
   marked_reg = -1;
-  operand->physical = get_pr(operand->virtual, operand->next_use, op);
-  // not necessary to set the mark i think
+
+  int pr = get_pr(operand->virtual, operand->next_use, op);
+  operand->physical = pr;
+
+  // Def has no uses --> give its pr back
+  if (operand->next_use == -1) {
+    vr_pr[pr_vr[pr]] = -1;
+    pr_vr[pr] = -1;
+    pr_nu[pr] = -1;
+    push(s, pr);
+  }
 }
 
 void print_iloc(record_t *block, int regtype) {
@@ -414,7 +436,16 @@ static inline void checkmaps() {
   }
 }
 
-void pmaps() {
+static inline void checknu() {
+  for (int pr = 0; pr < num_prs; pr++) {
+    int nu = pr_nu[pr];
+    if (nu != -1 && nu <= opnum) {
+      fprintf(stderr, "pr%d's NU = %d which is <= %d\n", pr, nu, opnum);
+    }
+  }
+}
+
+void pm() {
   printf("--- VR to PR ---\n");
   for (int vr = 0; vr < num_vrs; vr++) {
     int pr = vr_pr[vr];
@@ -445,6 +476,8 @@ void pmaps() {
     }
   }
 }
+
+void ps() { print_stack(s); }
 
 static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
                               int *numlive, int *maxlive, int *vr) {

@@ -23,6 +23,9 @@ int main(int argc, char **argv) {
   // Current option character
   extern int optopt;
 
+  // getopt error message control
+  extern int opterr;
+
   // Suppress getopt error messages
   opterr = 0;
 

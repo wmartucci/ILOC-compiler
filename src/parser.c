@@ -722,6 +722,9 @@ record_t *parse_block(FILE *file) {
     cur_recp->operand1.physical = -1;
     cur_recp->operand2.physical = -1;
     cur_recp->operand3.physical = -1;
+    cur_recp->operand1.next_use = -1;
+    cur_recp->operand2.next_use = -1;
+    cur_recp->operand3.next_use = -1;
 
     switch (token.category) {
     case C_MEMOP: {
