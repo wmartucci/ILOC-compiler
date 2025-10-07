@@ -1,52 +1,72 @@
 #include "allocator.h"
+#include "stack.h"
 #include <assert.h>
 #include <stdlib.h>
 
-/* Assigns a virtual register to a use operand. */
-#define RENAME_USE(operand, sr_vr, lu)                                         \
-  {                                                                            \
-    int sr = operand->source;                                                  \
-    if (sr_vr[sr] < 0) {                                                       \
-      /* No VR --> first use --> new live range */                             \
-      if (++numlive > maxlive) {                                               \
-        maxlive = numlive;                                                     \
-      }                                                                        \
-      sr_vr[sr] = vr++;                                                        \
-    }                                                                          \
-                                                                               \
-    operand->virtual = sr_vr[sr];                                              \
-    operand->next_use = lu[sr];                                                \
-  }
+#define DEBUG (false)
+#define WSIZE (sizeof(void *))
 
-/* Assigns a virtual register to a def operand. */
-#define RENAME_DEF(operand, sr_vr, lu)                                         \
-  {                                                                            \
-    int sr = operand->source;                                                  \
-    if (sr_vr[sr] < 0) {                                                       \
-      sr_vr[sr] = vr++;                                                        \
-    } else {                                                                   \
-      /* Has VR --> there's a use below this --> decrement numlive */          \
-      numlive--;                                                               \
-    }                                                                          \
-                                                                               \
-    operand->virtual = sr_vr[sr];                                              \
-    operand->next_use = lu[sr];                                                \
-    sr_vr[operand->source] = -1;                                               \
-    lu[operand->source] = -1;                                                  \
-  }
+int spilloc = 32768; // Start address of spill region
+int spillreg = -1;   // Reserved register for spill addresses
+stack *s;            // Register stack
+int marked_reg = -1;
+
+int num_vrs;
+int num_prs;
+
+// Allocator algorithm bookkeeping maps
+int *vr_pr;
+int *pr_vr;
+int *vr_spilloc;
+int *pr_nu;
+
+// Used to debug
+int opnum = 0;
 
 /* Updates the last use array. */
 #define UPDATE_LU(operand, lu, index) (lu[operand.source] = index)
 
-int numlive; // Current number of live ranges
-int maxlive; // Maximum number of live ranges
-int vr;      // Current virtual register number
+static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *maxlive, int *vr);
 
-/* Assigns a virtual register to each live range. */
+static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *maxlive, int *vr);
+
+/* Allocates a use register. */
+static inline void alloc_use(record_t *op, operand_t *operand);
+
+/* "Allocates" a physical register, spilling if necessary. */
+static inline int get_pr(int vr, int nu, record_t *op);
+
+/* Stores a physical register in ILOC memory and inserts operations to perform
+ * it. */
+static inline void spill(int pr, record_t *op);
+
+/* Restores a vr's value to its pr. */
+static inline void restore(int vr, int pr, record_t *op);
+
+/* Checks if an operand has a last use register, freeing it if so. */
+static inline void checkfree_lu(operand_t *operand);
+
+/* Allocates a def register. */
+static inline void alloc_def(record_t *op, operand_t *operand);
+
+/* Returns the unmarked physical register with the greatest NU value. */
+static inline int get_vic_reg();
+
+static inline void insert_op_before(record_t *new, record_t *successor);
+
+static inline void checkmaps();
+
+static inline void checknu();
+
+void pm();
+void ps();
+
 int rename_registers(record_t *block) {
-  numlive = 0;
-  maxlive = 0;
-  vr = 0;
+  int numlive = 0;
+  int maxlive = 0;
+  int vr = 0;
 
   // Retrieve specially encoded info from CDLL head.
   int index = block->opcode;     // ->opcode = opcount
@@ -78,18 +98,16 @@ int rename_registers(record_t *block) {
     // Assign a virtual register to each live range
     switch (op->opcode) {
     case LOAD:
-      RENAME_DEF((&op->operand3), sr_vr, lu);
-      RENAME_USE((&op->operand1), sr_vr, lu);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
+      rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
-      UPDATE_LU((op->operand3), lu, index);
       break;
     case LOADI:
-      RENAME_DEF((&op->operand3), sr_vr, lu);
-      UPDATE_LU((op->operand3), lu, index);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
       break;
     case STORE:
-      RENAME_USE((&op->operand1), sr_vr, lu);
-      RENAME_USE((&op->operand3), sr_vr, lu);
+      rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
+      rename_use((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       UPDATE_LU((op->operand3), lu, index);
       break;
@@ -98,12 +116,11 @@ int rename_registers(record_t *block) {
     case MULT:
     case LSHIFT:
     case RSHIFT:
-      RENAME_DEF((&op->operand3), sr_vr, lu);
-      RENAME_USE((&op->operand1), sr_vr, lu);
-      RENAME_USE((&op->operand2), sr_vr, lu);
+      rename_def((&op->operand3), sr_vr, lu, &numlive, &maxlive, &vr);
+      rename_use((&op->operand1), sr_vr, lu, &numlive, &maxlive, &vr);
+      rename_use((&op->operand2), sr_vr, lu, &numlive, &maxlive, &vr);
       UPDATE_LU((op->operand1), lu, index);
       UPDATE_LU((op->operand2), lu, index);
-      UPDATE_LU((op->operand3), lu, index);
       break;
     default:
       break;
@@ -117,6 +134,226 @@ int rename_registers(record_t *block) {
   // Encode number of VRs in 'line'
   block->line = vr;
   return maxlive;
+}
+
+int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
+  num_vrs = vr_ct;
+  num_prs = pr_ct;
+
+  // Check if we'll need to spill at some point
+  if (maxlive > num_prs) {
+    spillreg = --num_prs;
+  }
+
+  // Initialize stack
+  s = init_stack(num_prs);
+
+  // Initialize maps
+  vr_pr = malloc(sizeof(int) * num_vrs);
+  pr_vr = malloc(sizeof(int) * num_prs);
+  vr_spilloc = malloc(sizeof(int) * num_vrs);
+  pr_nu = malloc(sizeof(int) * num_prs);
+
+  if (!vr_pr || !vr_spilloc || !pr_vr || !pr_nu) {
+    perror("malloc");
+    exit(1);
+  }
+
+  for (int vr = 0; vr < num_vrs; vr++) {
+    vr_pr[vr] = -1;
+  }
+
+  for (int pr = 0; pr < num_prs; pr++) {
+    pr_vr[pr] = -1;
+    pr_nu[pr] = -1;
+    push(s, pr);
+  }
+
+  operand_t *oper1;
+  operand_t *oper2;
+  operand_t *oper3;
+
+  // Iterate over block
+  for (record_t *op = block->next; op != block; op = op->next) {
+    opnum++;
+
+    marked_reg = -1;
+    oper1 = &op->operand1;
+    oper2 = &op->operand2;
+    oper3 = &op->operand3;
+
+    switch (op->opcode) {
+    case LOAD:
+      // uses: 1
+      // def: 3
+      alloc_use(op, oper1);
+      checkfree_lu(oper1);
+      alloc_def(op, oper3);
+      break;
+    case LOADI:
+      // def: 3
+      alloc_def(op, oper3);
+      break;
+    case STORE:
+      // uses: 1, 3
+      alloc_use(op, oper1);
+      alloc_use(op, oper3);
+      checkfree_lu(oper1);
+      checkfree_lu(oper3);
+      break;
+    case ADD:
+    case SUB:
+    case MULT:
+    case LSHIFT:
+    case RSHIFT:
+      // uses: 1, 2
+      // def: 3
+      alloc_use(op, oper1);
+      alloc_use(op, oper2);
+      checkfree_lu(oper1);
+      checkfree_lu(oper2);
+      alloc_def(op, oper3);
+      break;
+    default:
+      break;
+    }
+
+    if (DEBUG) {
+      checkmaps();
+      checknu();
+    }
+  }
+
+  free(vr_pr);
+  free(pr_vr);
+  free(vr_spilloc);
+  free(pr_nu);
+  free(s);
+  return 0;
+}
+
+static inline void alloc_use(record_t *op, operand_t *operand) {
+  int vr = operand->virtual;
+  int pr = vr_pr[vr];
+
+  // vr isn't in a pr, so get a pr for it
+  if (pr < 0) {
+    pr = get_pr(vr, operand->next_use, op);
+    // Check if vr was previously spilled
+    if (vr_spilloc[vr] >= 0) {
+      restore(vr, pr, op);
+    }
+  }
+
+  // Update next use
+  pr_nu[pr] = operand->next_use;
+
+  // Update operand's pr field
+  operand->physical = pr;
+
+  marked_reg = marked_reg < 0 ? operand->physical : marked_reg;
+}
+
+static inline int get_pr(int vr, int nu, record_t *op) {
+  int pr;
+  if (!isEmpty(s)) {
+    pr = pop(s);
+  } else {
+    // Stack is empty --> spill a vr to free a pr
+    pr = get_vic_reg();
+    assert(pr >= 0);
+
+    spill(pr, op);
+  }
+
+  // Update maps for new PR
+  vr_pr[vr] = pr;
+  pr_vr[pr] = vr;
+  pr_nu[pr] = nu;
+
+  return pr;
+}
+
+static inline int get_vic_reg() {
+  int vic_reg = -1;
+  int max_nu = -1;
+
+  for (int pr = 0; pr < num_prs; pr++) {
+    // Find unmarked PR with highest NU
+    int nu = pr_nu[pr];
+    if (nu >= max_nu && pr != marked_reg) {
+      max_nu = nu;
+      vic_reg = pr;
+    }
+  }
+
+  return vic_reg;
+}
+
+static inline void spill(int pr, record_t *op) {
+  // Get victim vr through the soon-to-be-freed pr
+  int vr = pr_vr[pr];
+  vr_spilloc[vr] = spilloc;
+  vr_pr[vr] = -1;
+
+  // Insert: loadI {spill location} => {spill register}
+  record_t *loadI = getrecord();
+  loadI->opcode = LOADI;
+  loadI->operand1.source = spilloc;
+  loadI->operand3.physical = spillreg;
+  insert_op_before(loadI, op);
+
+  spilloc += WSIZE;
+
+  // Insert: store {victim register} => {spill register}
+  record_t *store = getrecord();
+  store->opcode = STORE;
+  store->operand1.physical = pr;
+  store->operand3.physical = spillreg;
+  insert_op_before(store, op);
+}
+
+static inline void restore(int vr, int pr, record_t *op) {
+  // Put vr's spilloc in spill register
+  record_t *loadI = getrecord();
+  loadI->opcode = LOADI;
+  loadI->operand1.source = vr_spilloc[vr];
+  loadI->operand3.physical = spillreg;
+  insert_op_before(loadI, op);
+
+  record_t *load = getrecord();
+  load->opcode = LOAD;
+  load->operand1.physical = spillreg;
+  load->operand3.physical = pr;
+  insert_op_before(load, op);
+
+  vr_spilloc[vr] = -1;
+}
+
+static inline void checkfree_lu(operand_t *operand) {
+  int pr = operand->physical;
+  if (operand->next_use == -1 && pr_vr[pr] != -1) {
+    // printf("// FREE vr%d pr%d\n", pr_vr[pr], pr);
+    vr_pr[pr_vr[pr]] = -1;
+    pr_vr[pr] = -1;
+    pr_nu[pr] = -1;
+    push(s, pr);
+  }
+}
+
+static inline void alloc_def(record_t *op, operand_t *operand) {
+  marked_reg = -1;
+
+  int pr = get_pr(operand->virtual, operand->next_use, op);
+  operand->physical = pr;
+
+  // Def has no uses --> give its pr back
+  if (operand->next_use == -1) {
+    vr_pr[pr_vr[pr]] = -1;
+    pr_vr[pr] = -1;
+    pr_nu[pr] = -1;
+    push(s, pr);
+  }
 }
 
 void print_iloc(record_t *block, int regtype) {
@@ -172,4 +409,109 @@ void print_iloc(record_t *block, int regtype) {
 
     printf("\n");
   }
+}
+
+static inline void insert_op_before(record_t *new, record_t *successor) {
+  new->next = successor;
+  new->prev = successor->prev;
+  successor->prev->next = new;
+  successor->prev = new;
+}
+
+static inline void checkmaps() {
+  // Iterate over prs
+  for (int i = 0; i < num_prs; i++) {
+    if (pr_vr[i] != -1 && vr_pr[pr_vr[i]] != i) {
+      fprintf(stderr, "pr_vr[%d] = %d, but vr_pr[%d] = %d\n", i, pr_vr[i],
+              pr_vr[i], vr_pr[pr_vr[i]]);
+    }
+  }
+
+  // Iterate over vrs
+  for (int vr = 0; vr < num_vrs; vr++) {
+    if (vr_pr[vr] != -1 && pr_vr[vr_pr[vr]] != vr) {
+      fprintf(stderr, "vr_pr[%d] = %d, but pr_vr[%d] = %d\n", vr, vr_pr[vr],
+              vr_pr[vr], pr_vr[vr_pr[vr]]);
+    }
+  }
+}
+
+static inline void checknu() {
+  for (int pr = 0; pr < num_prs; pr++) {
+    int nu = pr_nu[pr];
+    if (nu != -1 && nu <= opnum) {
+      fprintf(stderr, "pr%d's NU = %d which is <= %d\n", pr, nu, opnum);
+    }
+  }
+}
+
+void pm() {
+  printf("--- VR to PR ---\n");
+  for (int vr = 0; vr < num_vrs; vr++) {
+    int pr = vr_pr[vr];
+    if (pr < 0) {
+      printf("%d: -\n", vr);
+    } else {
+      printf("%d: %d\n", vr, pr);
+    }
+  }
+
+  printf("--- PR to VR ---\n");
+  for (int pr = 0; pr < num_prs; pr++) {
+    int vr = pr_vr[pr];
+    if (vr < 0) {
+      printf("%d: -\n", pr);
+    } else {
+      printf("%d: %d\n", pr, vr);
+    }
+  }
+
+  printf("--- PR to NU ---\n");
+  for (int pr = 0; pr < num_prs; pr++) {
+    int nu = pr_nu[pr];
+    if (nu < 0) {
+      printf("%d: -\n", pr);
+    } else {
+      printf("%d: %d\n", pr, nu);
+    }
+  }
+}
+
+void ps() { print_stack(s); }
+
+static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *maxlive, int *vr) {
+  int sr = operand->source;
+
+  // First use we've seen --> end of "new" live range
+  if (sr_vr[sr] < 0) {
+    if (++(*numlive) > *maxlive) {
+      *maxlive = *numlive;
+    }
+    sr_vr[sr] = (*vr)++;
+  }
+
+  operand->virtual = sr_vr[sr];
+  operand->next_use = lu[sr];
+}
+
+static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
+                              int *numlive, int *maxlive, int *vr) {
+  int sr = operand->source;
+  // Has no use below it
+  if (sr_vr[sr] < 0) {
+    sr_vr[sr] = (*vr)++;
+
+    if (*numlive == *maxlive) {
+      (*maxlive)++;
+    }
+  } else {
+    // Has a use below it --> start of a live range --> decrement numlive
+    (*numlive)--;
+  }
+
+  operand->virtual = sr_vr[sr];
+  operand->next_use = lu[sr];
+  sr_vr[operand->source] = -1;
+  lu[operand->source] = -1;
 }

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#define TEST (false)
+
 // Define the opcodes array (declared as extern in operation.h)
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
                      "mult", "lshift", "rshift", "output", "nop"};
@@ -21,12 +23,13 @@ int main(int argc, char **argv) {
   // Current option character
   extern int optopt;
 
+  // getopt error message control
+  extern int opterr;
+
   // Suppress getopt error messages
   opterr = 0;
 
   bool rename_flag = false;
-
-  bool test_flag = false;
 
   /* ----- Command line parsing ----- */
   while ((c = getopt(argc, argv, "hx")) != -1) {
@@ -52,16 +55,16 @@ int main(int argc, char **argv) {
   int argind = optind;
 
   // Number of registers
-  int numreg;
+  int num_prs;
 
   // Look for register number
   if (!rename_flag) {
-    numreg = atoi(argv[argind]);
+    num_prs = atoi(argv[argind]);
 
-    if (numreg < 3 || numreg > 64) {
+    if (num_prs < MIN_REGS || num_prs > MAX_REGS) {
       fprintf(stderr,
               "ERROR: register number must be between 3 and 64 (given %d)\n",
-              numreg);
+              num_prs);
       return 1;
     }
 
@@ -78,14 +81,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (test_flag) {
-    record_t *block = parse_block(file);
-    if (block) {
-      print_block(block);
-    } else {
-      printf("NULL block\n");
-    }
-    return 0;
+  if (TEST) {
   }
 
   record_t *block = parse_block(file);
@@ -94,16 +90,26 @@ int main(int argc, char **argv) {
     return 1;
   }
 
+  int maxlive = rename_registers(block);
+
   if (rename_flag) {
-    int maxlive = rename_registers(block);
     printf("// MAXLIVE: %d\n", maxlive);
     print_iloc(block, VIRTUAL);
   } else {
-    // allocate(input, numreg);
-    printf("ALLOCATE\n");
+    int num_vrs = block->line;
+    if (allocate_registers(block, num_prs, num_vrs, maxlive) < 0) {
+      fprintf(stderr, "Allocation error\n");
+      return 1;
+    }
+    print_iloc(block, PHYSICAL);
   }
 
+  /* free_parser frees the pools created during parsing. freepools frees the
+   * record pools created by allocator during spills and restores. It's not
+   * great, I know; but, it's too dangerous to go back and edit the parser now
+   */
   free_parser();
+  free_allocator();
   fclose(file);
   return 0;
 }

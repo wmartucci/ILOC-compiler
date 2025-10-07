@@ -1,17 +1,15 @@
 CC      = gcc
+# TODO: remember -O3
 CFLAGS  = -Wall -Wextra -g -O3
 
-OBJS    = main.o parser.o allocator.o
+SRCS    = main.c parser.c allocator.c stack.c operation.c
 EXEC 	= 412alloc
 
 all: build
 
 build: ${EXEC}
 
-%.o: %.c
-	${CC} ${CFLAGS} -c $< -o $@
-
-${EXEC}: ${OBJS}
+${EXEC}: ${SRCS}
 	${CC} ${CFLAGS} -o $@ $^
 
 clean:
