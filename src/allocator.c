@@ -61,6 +61,7 @@ static inline void checkmaps();
 static inline void checknu();
 
 void pm();
+
 void ps();
 
 int rename_registers(record_t *block) {
@@ -445,40 +446,6 @@ static inline void checknu() {
   }
 }
 
-void pm() {
-  printf("--- VR to PR ---\n");
-  for (int vr = 0; vr < num_vrs; vr++) {
-    int pr = vr_pr[vr];
-    if (pr < 0) {
-      printf("%d: -\n", vr);
-    } else {
-      printf("%d: %d\n", vr, pr);
-    }
-  }
-
-  printf("--- PR to VR ---\n");
-  for (int pr = 0; pr < num_prs; pr++) {
-    int vr = pr_vr[pr];
-    if (vr < 0) {
-      printf("%d: -\n", pr);
-    } else {
-      printf("%d: %d\n", pr, vr);
-    }
-  }
-
-  printf("--- PR to NU ---\n");
-  for (int pr = 0; pr < num_prs; pr++) {
-    int nu = pr_nu[pr];
-    if (nu < 0) {
-      printf("%d: -\n", pr);
-    } else {
-      printf("%d: %d\n", pr, nu);
-    }
-  }
-}
-
-void ps() { print_stack(s); }
-
 static inline void rename_use(operand_t *operand, int *sr_vr, int *lu,
                               int *numlive, int *maxlive, int *vr) {
   int sr = operand->source;
@@ -515,3 +482,40 @@ static inline void rename_def(operand_t *operand, int *sr_vr, int *lu,
   sr_vr[operand->source] = -1;
   lu[operand->source] = -1;
 }
+
+/**
+ * Debugging functions
+ */
+void pm() {
+  printf("--- VR to PR ---\n");
+  for (int vr = 0; vr < num_vrs; vr++) {
+    int pr = vr_pr[vr];
+    if (pr < 0) {
+      printf("%d: -\n", vr);
+    } else {
+      printf("%d: %d\n", vr, pr);
+    }
+  }
+
+  printf("--- PR to VR ---\n");
+  for (int pr = 0; pr < num_prs; pr++) {
+    int vr = pr_vr[pr];
+    if (vr < 0) {
+      printf("%d: -\n", pr);
+    } else {
+      printf("%d: %d\n", pr, vr);
+    }
+  }
+
+  printf("--- PR to NU ---\n");
+  for (int pr = 0; pr < num_prs; pr++) {
+    int nu = pr_nu[pr];
+    if (nu < 0) {
+      printf("%d: -\n", pr);
+    } else {
+      printf("%d: %d\n", pr, nu);
+    }
+  }
+}
+
+void ps() { print_stack(s); }
