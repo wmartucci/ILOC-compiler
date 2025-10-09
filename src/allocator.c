@@ -15,10 +15,11 @@ int num_vrs;
 int num_prs;
 
 // Allocator algorithm bookkeeping maps
-int *vr_pr;
-int *pr_vr;
-int *vr_spilloc;
-int *pr_nu;
+int *vr_pr;      // VR to PR
+int *pr_vr;      // PR to VR
+int *vr_spilloc; // VR to spill location
+int *pr_nu;      // PR to next use
+int *vr_remat;   // VR to rematerialization value
 
 // Used to debug
 int opnum = 0;
@@ -154,14 +155,16 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
   pr_vr = malloc(sizeof(int) * num_prs);
   vr_spilloc = malloc(sizeof(int) * num_vrs);
   pr_nu = malloc(sizeof(int) * num_prs);
+  vr_remat = malloc(sizeof(int) * num_vrs);
 
-  if (!vr_pr || !vr_spilloc || !pr_vr || !pr_nu) {
+  if (!vr_pr || !vr_spilloc || !pr_vr || !pr_nu || !vr_remat) {
     perror("malloc");
     exit(1);
   }
 
   for (int vr = 0; vr < num_vrs; vr++) {
     vr_pr[vr] = -1;
+    vr_remat[vr] = -1;
   }
 
   for (int pr = 0; pr < num_prs; pr++) {
@@ -229,6 +232,7 @@ int allocate_registers(record_t *block, int pr_ct, int vr_ct, int maxlive) {
   free(pr_vr);
   free(vr_spilloc);
   free(pr_nu);
+  free(vr_remat);
   free(s);
   return 0;
 }
@@ -241,7 +245,7 @@ static inline void alloc_use(record_t *op, operand_t *operand) {
   if (pr < 0) {
     pr = get_pr(vr, operand->next_use, op);
     // Check if vr was previously spilled
-    if (vr_spilloc[vr] >= 0) {
+    if (vr_spilloc[vr] >= 0 || vr_remat[vr] != -1) {
       restore(vr, pr, op);
     }
   }
@@ -260,10 +264,8 @@ static inline int get_pr(int vr, int nu, record_t *op) {
   if (!isEmpty(s)) {
     pr = pop(s);
   } else {
-    // Stack is empty --> spill a vr to free a pr
     pr = get_vic_reg();
     assert(pr >= 0);
-
     spill(pr, op);
   }
 
@@ -292,10 +294,16 @@ static inline int get_vic_reg() {
 }
 
 static inline void spill(int pr, record_t *op) {
-  // Get victim vr through the soon-to-be-freed pr
+  // Get and free PR's current VR
   int vr = pr_vr[pr];
-  vr_spilloc[vr] = spilloc;
   vr_pr[vr] = -1;
+
+  // Value is rematerializable --> just free
+  if (vr_remat[vr] != -1) {
+    return;
+  }
+
+  vr_spilloc[vr] = spilloc;
 
   // Insert: loadI {spill location} => {spill register}
   record_t *loadI = getrecord();
@@ -315,6 +323,19 @@ static inline void spill(int pr, record_t *op) {
 }
 
 static inline void restore(int vr, int pr, record_t *op) {
+  /* Rematerialization restore */
+  if (vr_remat[vr] != -1) {
+    record_t *loadI = getrecord();
+    loadI->opcode = LOADI;
+    loadI->operand1.source = vr_remat[vr];
+    loadI->operand3.physical = pr;
+    insert_op_before(loadI, op);
+
+    vr_remat[vr] = -1;
+    return;
+  }
+
+  /* Traditional restore */
   // Put vr's spilloc in spill register
   record_t *loadI = getrecord();
   loadI->opcode = LOADI;
@@ -344,9 +365,13 @@ static inline void checkfree_lu(operand_t *operand) {
 
 static inline void alloc_def(record_t *op, operand_t *operand) {
   marked_reg = -1;
+  int vr = operand->virtual;
 
-  int pr = get_pr(operand->virtual, operand->next_use, op);
+  int pr = get_pr(vr, operand->next_use, op);
   operand->physical = pr;
+
+  // Clear old rematerialization value
+  vr_remat[vr] = -1;
 
   // Def has no uses --> give its pr back
   if (operand->next_use == -1) {
@@ -354,6 +379,12 @@ static inline void alloc_def(record_t *op, operand_t *operand) {
     pr_vr[pr] = -1;
     pr_nu[pr] = -1;
     push(s, pr);
+    return;
+  }
+
+  // Mark loadI as rematerializable
+  if (op->opcode == LOADI) {
+    vr_remat[vr] = op->operand1.source;
   }
 }
 
@@ -514,6 +545,16 @@ void pm() {
       printf("%d: -\n", pr);
     } else {
       printf("%d: %d\n", pr, nu);
+    }
+  }
+
+  printf("--- VR to Remat ---\n");
+  for (int vr = 0; vr < num_vrs; vr++) {
+    int rem = vr_remat[vr];
+    if (rem < 0) {
+      printf("%d: -\n", vr);
+    } else {
+      printf("%d: %d\n", vr, rem);
     }
   }
 }
