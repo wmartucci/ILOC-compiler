@@ -123,5 +123,6 @@ void print_usage() {
   printf("    filename is the pathname (absolute or relative) to the input "
          "file\n\n");
   printf("Optional flags:\n");
+  printf("    -x       only performs renaming\n");
   printf("    -h       prints this message\n");
 }

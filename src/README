@@ -13,4 +13,5 @@ Required arguments:
     filename is the pathname (absolute or relative) to the input file
 
 Optional flags:
+    -x       only performs renaming
     -h       prints this message
