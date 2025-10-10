@@ -278,19 +278,38 @@ static inline int get_pr(int vr, int nu, record_t *op) {
 }
 
 static inline int get_vic_reg() {
-  int vic_reg = -1;
-  int max_nu = -1;
+  int vic_reg_all = -1;
+  int max_nu_all = -1;
+
+  int vic_reg_remat = -1;
+  int max_nu_remat = -1;
 
   for (int pr = 0; pr < num_prs; pr++) {
-    // Find unmarked PR with highest NU
+    if (pr == marked_reg) {
+      continue;
+    }
+    
+    // PR with max NU
     int nu = pr_nu[pr];
-    if (nu >= max_nu && pr != marked_reg) {
-      max_nu = nu;
-      vic_reg = pr;
+    if (nu >= max_nu_all) {
+      max_nu_all = nu;
+      vic_reg_all = pr;
+    }
+
+    // Rematerializable PR with max NU
+    if (vr_remat[pr_vr[pr]] != -1 && nu > max_nu_remat) {
+      max_nu_remat = nu;
+      vic_reg_remat = pr;
     }
   }
 
-  return vic_reg;
+  if (vic_reg_remat != -1) {
+    if (max_nu_remat >= max_nu_all - 6) {
+      return vic_reg_remat;
+    }
+  }
+
+  return vic_reg_all;
 }
 
 static inline void spill(int pr, record_t *op) {
@@ -331,7 +350,6 @@ static inline void restore(int vr, int pr, record_t *op) {
     loadI->operand3.physical = pr;
     insert_op_before(loadI, op);
 
-    vr_remat[vr] = -1;
     return;
   }
 
