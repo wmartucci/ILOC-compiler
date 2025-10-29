@@ -1,7 +1,8 @@
+# TODO: update me
 CC      = gcc
 CFLAGS  = -Wall -Wextra -g -O3
 
-SRCS    = main.c parser.c allocator.c stack.c operation.c
+SRCS    = main.c parser.c renamer.c stack.c operation.c
 EXEC 	= 412alloc
 
 all: build

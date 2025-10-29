@@ -1,4 +1,4 @@
-#include "allocator.h"
+#include "renamer.h"
 #include "parser.h"
 #include <stdbool.h>
 #include <stdio.h>
@@ -29,19 +29,16 @@ int main(int argc, char **argv) {
   // Suppress getopt error messages
   opterr = 0;
 
-  bool rename_flag = false;
-
   /* ----- Command line parsing ----- */
   while ((c = getopt(argc, argv, "hx")) != -1) {
     switch (c) {
 
+    case 'x':
+      break;
+
     case 'h':
       print_usage();
       return 0;
-
-    case 'x':
-      rename_flag = true;
-      break;
 
     case '?':
       fprintf(stderr, "ERROR: Command line argument '%c' not recognized.\n",
@@ -53,23 +50,6 @@ int main(int argc, char **argv) {
 
   // Copy CL argument index so we can increment it
   int argind = optind;
-
-  // Number of registers
-  int num_prs;
-
-  // Look for register number
-  if (!rename_flag) {
-    num_prs = atoi(argv[argind]);
-
-    if (num_prs < MIN_REGS || num_prs > MAX_REGS) {
-      fprintf(stderr,
-              "ERROR: register number must be between 3 and 64 (given %d)\n",
-              num_prs);
-      return 1;
-    }
-
-    argind++;
-  }
 
   // Open input file
   char *filename = argv[argind];
@@ -92,37 +72,14 @@ int main(int argc, char **argv) {
 
   int maxlive = rename_registers(block);
 
-  if (rename_flag) {
-    printf("// MAXLIVE: %d\n", maxlive);
-    print_iloc(block, VIRTUAL);
-  } else {
-    int num_vrs = block->line;
-    if (allocate_registers(block, num_prs, num_vrs, maxlive) < 0) {
-      fprintf(stderr, "Allocation error\n");
-      return 1;
-    }
-    print_iloc(block, PHYSICAL);
-  }
+  printf("// MAXLIVE: %d\n", maxlive);
+  print_iloc(block, VIRTUAL);
 
-  /* free_parser frees the pools created during parsing. freepools frees the
-   * record pools created by allocator during spills and restores. It's not
-   * great, I know; but, it's too dangerous to go back and edit the parser now
-   */
   free_parser();
-  free_allocator();
   fclose(file);
   return 0;
 }
 
 void print_usage() {
-  printf("Command Syntax:\n");
-  printf("    412alloc k filename [-h]\n\n");
-  printf("Required arguments:\n");
-  printf("    k        specifies the number of registers available to the "
-         "allocator\n");
-  printf("    filename is the pathname (absolute or relative) to the input "
-         "file\n\n");
-  printf("Optional flags:\n");
-  printf("    -x       only performs renaming\n");
-  printf("    -h       prints this message\n");
+  // TODO: implement me
 }
