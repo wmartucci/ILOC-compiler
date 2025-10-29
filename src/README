@@ -1,5 +1,6 @@
 //NAME: Will Martucci
 //NETID: wam4
+// TODO: update me
 
 To run the program:
 1. Run 'make build' in the terminal
@@ -13,4 +14,5 @@ Required arguments:
     filename is the pathname (absolute or relative) to the input file
 
 Optional flags:
+    -x       only performs renaming
     -h       prints this message
