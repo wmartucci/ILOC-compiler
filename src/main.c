@@ -30,11 +30,8 @@ int main(int argc, char **argv) {
   opterr = 0;
 
   /* ----- Command line parsing ----- */
-  while ((c = getopt(argc, argv, "hx")) != -1) {
+  while ((c = getopt(argc, argv, "h")) != -1) {
     switch (c) {
-
-    case 'x':
-      break;
 
     case 'h':
       print_usage();
