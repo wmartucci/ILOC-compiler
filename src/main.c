@@ -1,5 +1,6 @@
-#include "renamer.h"
 #include "parser.h"
+#include "renamer.h"
+#include "scheduler.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,7 +71,7 @@ int main(int argc, char **argv) {
   int maxlive = rename_registers(block);
 
   printf("// MAXLIVE: %d\n", maxlive);
-  print_iloc(block, VIRTUAL);
+  // print_iloc(block, VIRTUAL);
 
   free_parser();
   fclose(file);
