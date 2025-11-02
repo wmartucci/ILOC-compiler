@@ -16,6 +16,18 @@ pool *head = NULL;
 pool *current_pool;
 record_t *recp;
 
+void insert_op_before(record_t *new, record_t *successor) {
+  new->next = successor;
+  new->prev = successor->prev;
+  successor->prev->next = new;
+  successor->prev = new;
+}
+
+void remove_op(record_t *op) {
+  op->prev->next = op->next;
+  op->next->prev = op->prev;
+}
+
 void addpool() {
   // Alloc pool struct
   pool *new = malloc(sizeof(pool));
@@ -51,7 +63,7 @@ record_t *getrecord() {
   return recp++;
 }
 
-void free_allocator() {
+void free_scheduler() {
   if (head == NULL) {
     return;
   }

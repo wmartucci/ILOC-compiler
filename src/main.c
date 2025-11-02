@@ -62,18 +62,21 @@ int main(int argc, char **argv) {
   if (TEST) {
   }
 
+  // Parse input block
   record_t *block = parse_block(file);
   if (block == NULL) {
     printf("Parse found errors. Terminating.\n");
     return 1;
   }
 
+  // Rename input block
   int maxlive = rename_registers(block);
 
   printf("// MAXLIVE: %d\n", maxlive);
   // print_iloc(block, VIRTUAL);
 
   free_parser();
+  free_scheduler();
   fclose(file);
   return 0;
 }

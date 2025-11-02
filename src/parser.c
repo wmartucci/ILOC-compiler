@@ -341,7 +341,6 @@
         break;                                                                 \
                                                                                \
       /* "//" */                                                               \
-      /* NOTE: "\n" must directly follow this case */                          \
       case '/': {                                                              \
         NEXT_CHAR(c, line, idx);                                               \
         if (c == '/') {                                                        \
@@ -901,7 +900,6 @@ record_t *parse_block(FILE *file) {
     return NULL;
   }
 
-  // NOTE: special encodings for header!
   rec_list_head->opcode = opcount;
   rec_list_head->line = max_reg;
 

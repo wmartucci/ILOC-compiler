@@ -44,6 +44,8 @@ typedef struct record
 } record_t;
 
 record_t *getrecord();
-void free_allocator();
+void free_scheduler();
+void insert_op_before(record_t *new, record_t *successor);
+void remove_op(record_t *op);
 
 #endif /* OPERATION_H */
