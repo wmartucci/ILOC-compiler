@@ -1,9 +1,5 @@
 #include "operation.h"
-// TODO: write functions to: create graph, add edges with memory pool management, free graph
 
-#define DELAY(edge_type) (edge_type == SERIAL ? ON_ISSUE : ON_RETIRE)
-
-// Forward declaration
 typedef struct edge edge;
 
 typedef enum
@@ -34,24 +30,25 @@ typedef enum
 typedef struct
 {
     record_t *op;
-    edge *succs_head; // dependences
-    edge *preds_head; // dependers
+    edge *outgoing_head; // dependences
+    edge *incoming_head; // dependers
     status stat;
 } node;
 
 /**
- * Forms part of a LL of a node's edges, hence next_succ and _pred.
+ * Forms part of a LL of a node's edges, hence next_out and _in.
  */
 struct edge
 {
     node *source; // user
     node *target; // definer
-    edge *next_succ;
-    edge *next_pred;
+    edge *next_out;
+    edge *next_in;
     edgetype type;
 };
 
 node *init_graph(int size);
 void free_graph(node graph[]);
 
-void add_edge(node graph[], node *src, node *snk, edgetype type);
+void insert_edge(node *src, node *snk, edgetype type);
+issue_delay delay(edgetype t);

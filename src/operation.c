@@ -56,7 +56,7 @@ void addpool() {
   recp = current_pool->start;
 }
 
-record_t *getrecord() {
+record_t *newop() {
   if (head == NULL || (uintptr_t)recp >= current_pool->end) {
     addpool();
   }

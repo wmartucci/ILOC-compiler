@@ -70,9 +70,9 @@ int main(int argc, char **argv) {
   }
 
   // Rename input block
-  int maxlive = rename_registers(block);
+  rename_registers(block);
 
-  printf("// MAXLIVE: %d\n", maxlive);
+  // printf("// MAXLIVE: %d\n", maxlive);
   // print_iloc(block, VIRTUAL);
 
   free_parser();
