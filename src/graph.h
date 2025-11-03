@@ -33,6 +33,7 @@ typedef struct
     edge *outgoing_head; // dependences
     edge *incoming_head; // dependers
     status stat;
+    int prio;
 } node;
 
 /**
@@ -55,6 +56,7 @@ typedef struct {
 graph *init_graph(int size);
 void free_graph(graph *graph);
 
+void insert_node(graph *g, record_t *op, int idx);
 void insert_edge(node *src, node *snk, edgetype type);
 issue_delay delay(edgetype t);
-void make_dotfile(graph *graph);
+void make_dotfile(graph *graph, char *filename);

@@ -1,18 +1,12 @@
 //NAME: Will Martucci
 //NETID: wam4
-// TODO: update me
 
 To run the program:
 1. Run 'make build' in the terminal
 2. Call the executable using the below syntax
 
 Command Syntax:
-    412alloc k filename [-h]
+    schedule filename [-h]
 
 Required arguments:
-    k        specifies the number of registers available to the allocator
-    filename is the pathname (absolute or relative) to the input file
-
-Optional flags:
-    -x       only performs renaming
-    -h       prints this message
+    filename  is the pathname (absolute or relative) to the input file

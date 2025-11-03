@@ -13,18 +13,19 @@ graph *compute_dg(record_t *block) {
 
   int i = 0;
   for (record_t *op = block->next; op != block; op = op->next) {
-    node *n = &g->nodes[i++];
-    n->op = op;
-    n->stat = UNREADY;
-    n->outgoing_head = NULL;
-    n->incoming_head = NULL;
+    insert_node(g, op, i++);
   }
 
   insert_edge(&g->nodes[0], &g->nodes[1], DATA);
-  insert_edge(&g->nodes[0], &g->nodes[2], DATA);
-  insert_edge(&g->nodes[2], &g->nodes[3], DATA);
-
-  make_dotfile(g);
+  insert_edge(&g->nodes[0], &g->nodes[2], SERIAL);
+  insert_edge(&g->nodes[2], &g->nodes[3], CONFLICT);
 
   return g;
+}
+
+void compute_prios(graph *g) {
+  for (int i = 0; i < g->size; i++) {
+    node *n = &g->nodes[i];
+    n->prio = i;
+  }
 }

@@ -30,13 +30,19 @@ int main(int argc, char **argv) {
   // Suppress getopt error messages
   opterr = 0;
 
+  bool dot_flag = false;
+
   /* ----- Command line parsing ----- */
-  while ((c = getopt(argc, argv, "h")) != -1) {
+  while ((c = getopt(argc, argv, "hg")) != -1) {
     switch (c) {
 
     case 'h':
       print_usage();
       return 0;
+
+    case 'g':
+      dot_flag = true;
+      break;
 
     case '?':
       fprintf(stderr, "ERROR: Command line argument '%c' not recognized.\n",
@@ -72,10 +78,12 @@ int main(int argc, char **argv) {
   // Rename input block
   rename_registers(block);
 
-  // printf("// MAXLIVE: %d\n", maxlive);
-  // print_iloc(block, VIRTUAL);
-
   graph *g = compute_dg(block);
+  compute_prios(g);
+
+  if (dot_flag) {
+    make_dotfile(g, filename);
+  }
 
   free_parser();
   free_graph(g);
@@ -85,5 +93,11 @@ int main(int argc, char **argv) {
 }
 
 void print_usage() {
-  // TODO: implement me
+  printf("Command Syntax:\n");
+  printf("        schedule filename [-h]\n\n");
+  printf("Required arguments:\n");
+  printf("        filename  is the pathname (absolute or relative) to the "
+         "input file\n\n");
+  printf("Optional flags:\n");
+  printf("        -h        print this help message\n");
 }
