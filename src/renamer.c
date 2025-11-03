@@ -43,6 +43,9 @@ int rename_registers(record_t *block) {
 
   // Traverse the block bottom-up
   for (record_t *op = block->prev; op != block; op = op->prev) {
+    // Change line value to be opnum
+    // op->line = index;
+
     // Assign a virtual register to each live range
     switch (op->opcode) {
     case LOAD:

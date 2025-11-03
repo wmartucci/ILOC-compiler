@@ -47,8 +47,14 @@ struct edge
     edgetype type;
 };
 
-node *init_graph(int size);
-void free_graph(node graph[]);
+typedef struct {
+    int size;
+    node nodes[];
+} graph;
+
+graph *init_graph(int size);
+void free_graph(graph *graph);
 
 void insert_edge(node *src, node *snk, edgetype type);
 issue_delay delay(edgetype t);
+void make_dotfile(graph *graph);

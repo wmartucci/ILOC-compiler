@@ -75,7 +75,10 @@ int main(int argc, char **argv) {
   // printf("// MAXLIVE: %d\n", maxlive);
   // print_iloc(block, VIRTUAL);
 
+  graph *g = compute_dg(block);
+
   free_parser();
+  free_graph(g);
   free_scheduler();
   fclose(file);
   return 0;

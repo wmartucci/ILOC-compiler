@@ -43,17 +43,19 @@ void addblock() {
   edgep = curblock->start;
 }
 
-node *init_graph(int size) {
-  node *graph = calloc(size, sizeof(node));
+graph *init_graph(int size) {
+  graph *graph = malloc(sizeof(graph) + size * sizeof(node));
   if (graph == NULL) {
     perror("calloc");
     exit(1);
   }
 
+  graph->size = size;
+
   return graph;
 }
 
-void free_graph(node graph[]) {
+void free_graph(graph *graph) {
   /* Free nodes */
   free(graph);
 
@@ -94,3 +96,74 @@ void insert_edge(node *src, node *snk, edgetype type) {
 }
 
 issue_delay delay(edgetype t) { return t == SERIAL ? ON_ISSUE : ON_RETIRE; }
+
+void fprintop(FILE *file, record_t *op) {
+  int s1 = op->operand1.source;
+  int r1 = op->operand1.virtual;
+  int r2 = op->operand2.virtual;
+  int r3 = op->operand3.virtual;
+
+  fprintf(file, "%s ", opcodes[op->opcode]);
+
+  switch (op->opcode) {
+  case LOAD:
+  case STORE:
+    fprintf(file, "r%d => r%d", r1, r3);
+    break;
+  case LOADI:
+    fprintf(file, "%d => r%d", s1, r3);
+    break;
+  case ADD:
+  case SUB:
+  case MULT:
+  case LSHIFT:
+  case RSHIFT:
+    fprintf(file, "r%d, r%d => r%d", r1, r2, r3);
+    break;
+  case OUTPUT:
+    fprintf(file, "%d", s1);
+    break;
+  default:
+    break;
+  }
+}
+
+void make_dotfile(graph *graph) {
+  FILE *file = fopen("/storage-home/w/wam4/comp412/lab3/dot/graph.dot", "w");
+  if (file == NULL) {
+    perror("fopen");
+    exit(1);
+  }
+
+  node n;
+  int opnum;
+
+  fprintf(file, "digraph DG {\n");
+
+  // Nodes
+  for (int i = 0; i < graph->size; i++) {
+    n = graph->nodes[i];
+    opnum = n.op->line;
+
+    fprintf(file, "%d [label = \"%d: ", opnum, opnum);
+    fprintop(file, n.op);
+    fprintf(file, "\"];\n");
+  }
+
+  // Edges
+  int snk_opnum;
+
+  for (int i = 0; i < graph->size; i++) {
+    n = graph->nodes[i];
+    opnum = n.op->line;
+
+    for (edge *e = n.outgoing_head; e != NULL; e = e->next_out) {
+      snk_opnum = e->target->op->line;
+      fprintf(file, "%d -> %d;\n", opnum, snk_opnum);
+    }
+  }
+
+  fprintf(file, "}");
+
+  fclose(file);
+}
