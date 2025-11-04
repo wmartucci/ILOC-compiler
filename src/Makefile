@@ -1,7 +1,7 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -g -O3
 
-SRCS    = main.c parser.c renamer.c scheduler.c operation.c graph.c
+SRCS    = main.c parser.c renamer.c scheduler.c operation.c graph.c block.c
 EXEC 	= schedule
 
 all: build
@@ -11,8 +11,14 @@ build: ${EXEC}
 ${EXEC}: ${SRCS}
 	${CC} ${CFLAGS} -o $@ $^
 
+nop: ${SRCS}
+	${CC} -Wall -Wextra -g -O0 -o ${EXEC} $^
+
 clean:
 	${RM} *.o ${EXEC} core.*
+
+clean2: clean
+	${RM} ../dot/*
 
 f:
 	clang-format -i -style=file *.c

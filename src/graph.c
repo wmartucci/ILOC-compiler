@@ -1,92 +1,104 @@
 #include "graph.h"
+#include "block.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define BLKSIZE (2000 * sizeof(edge))
+// #define BLKSIZE (2000 * sizeof(edge))
 
 char *edgetypes[3] = {"Data", "Conflict", "Serial"};
 
-typedef struct block {
-  edge *start;
-  uintptr_t end;
-  struct block *next;
-} block;
+blocklist *bl;
+int insert_idx = 0;
 
-block *headblock = NULL; // First block in block LL
-block *curblock;         // Current block
-edge *edgep;             // Current edge pointer
+// typedef struct block {
+//   edge *start;
+//   uintptr_t end;
+//   struct block *next;
+// } block;
 
-void addblock() {
-  // Alloc block struct
-  block *new = malloc(sizeof(block));
-  if (new == NULL) {
-    perror("malloc");
-    exit(1);
-  }
+// block *headblock = NULL; // First block in block LL
+// block *curblock;         // Current block
+// edge *edgep;             // Current edge pointer
 
-  if (headblock == NULL) {
-    headblock = new;
-  } else {
-    curblock->next = new;
-  }
+// void addblock() {
+//   // Alloc block struct
+//   block *new = malloc(sizeof(block));
+//   if (new == NULL) {
+//     perror("malloc");
+//     exit(1);
+//   }
 
-  curblock = new;
+//   if (headblock == NULL) {
+//     headblock = new;
+//   } else {
+//     curblock->next = new;
+//   }
 
-  // Alloc memory for edges
-  curblock->start = malloc(BLKSIZE);
-  if (curblock->start == NULL) {
-    perror("malloc");
-    exit(1);
-  }
-  curblock->end = (uintptr_t)curblock->start + BLKSIZE;
-  curblock->next = NULL;
+//   curblock = new;
 
-  edgep = curblock->start;
-}
+//   // Alloc memory for edges
+//   curblock->start = malloc(BLKSIZE);
+//   if (curblock->start == NULL) {
+//     perror("malloc");
+//     exit(1);
+//   }
+//   curblock->end = (uintptr_t)curblock->start + BLKSIZE;
+//   curblock->next = NULL;
+
+//   edgep = curblock->start;
+// }
 
 graph *init_graph(int size) {
   graph *graph = malloc(sizeof(graph) + size * sizeof(node));
   if (graph == NULL) {
-    perror("calloc");
+    perror("malloc");
     exit(1);
   }
 
   graph->size = size;
+  bl = new_blocklist(sizeof(edge));
 
   return graph;
 }
+
+// void free_graph(graph *graph) {
+//   /* Free nodes */
+//   free(graph);
+
+//   /* Free edges */
+//   if (headblock == NULL) {
+//     return;
+//   }
+
+//   block *cur = headblock;
+//   block *next;
+
+//   while (cur != NULL) {
+//     next = cur->next;
+//     free(cur->start);
+//     free(cur);
+//     cur = next;
+//   }
+// }
 
 void free_graph(graph *graph) {
   /* Free nodes */
   free(graph);
 
-  /* Free edges */
-  if (headblock == NULL) {
-    return;
-  }
-
-  block *cur = headblock;
-  block *next;
-
-  while (cur != NULL) {
-    next = cur->next;
-    free(cur->start);
-    free(cur);
-    cur = next;
-  }
+  free_blocklist(bl);
 }
 
-edge *newedge() {
-  if (headblock == NULL || (uintptr_t)edgep >= curblock->end) {
-    addblock();
-  }
-  return edgep++;
-}
+// edge *newedge() {
+//   if (headblock == NULL || (uintptr_t)edgep >= curblock->end) {
+//     addblock();
+//   }
+//   return edgep++;
+// }
 
 void insert_edge(node *src, node *snk, edgetype type) {
-  edge *e = newedge();
+  edge *e = balloc(bl);
   e->source = src;
   e->target = snk;
   e->type = type;
@@ -98,14 +110,25 @@ void insert_edge(node *src, node *snk, edgetype type) {
   snk->incoming_head = e;
 }
 
-void insert_node(graph *g, record_t *op, int idx) {
-  node *n = &g->nodes[idx];
+node *insert_node(graph *g, record_t *op) {
+  node *n = &g->nodes[insert_idx++];
 
   n->op = op;
   n->stat = UNREADY;
   n->prio = -1;
   n->outgoing_head = NULL;
   n->incoming_head = NULL;
+
+  return n;
+}
+
+bool has_target(node *n, node *target) {
+  for (edge *e = n->outgoing_head; e != NULL; e = e->next_out) {
+    if (e->target == target) {
+      return true;
+    }
+  }
+  return false;
 }
 
 issue_delay delay(edgetype t) { return t == SERIAL ? ON_ISSUE : ON_RETIRE; }

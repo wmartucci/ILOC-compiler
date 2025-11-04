@@ -3,27 +3,23 @@
 
 #define SIZE 2000
 
-struct block
-{
+struct block {
   void *start;
   uintptr_t end;
   struct block *next;
 };
 
-struct blocklist
-{
+struct blocklist {
   block *head;
   block *curblock;
   void *curp;
   size_t elsize;
 };
 
-blocklist *new_blocklist(size_t elsize)
-{
+blocklist *new_blocklist(size_t elsize) {
   blocklist *bl = malloc(sizeof(blocklist));
 
-  if (bl == NULL)
-  {
+  if (bl == NULL) {
     perror("malloc");
     exit(1);
   }
@@ -36,24 +32,19 @@ blocklist *new_blocklist(size_t elsize)
   return bl;
 }
 
-void new_block(blocklist *bl)
-{
+void new_block(blocklist *bl) {
   size_t blksize = SIZE * bl->elsize;
 
   // Alloc block struct
   block *new = malloc(sizeof(block));
-  if (new == NULL)
-  {
+  if (new == NULL) {
     perror("malloc");
     exit(1);
   }
 
-  if (bl->head == NULL)
-  {
+  if (bl->head == NULL) {
     bl->head = new;
-  }
-  else
-  {
+  } else {
     bl->curblock->next = new;
   }
 
@@ -61,8 +52,7 @@ void new_block(blocklist *bl)
 
   // Alloc memory for edges
   bl->curblock->start = malloc(blksize);
-  if (bl->curblock->start == NULL)
-  {
+  if (bl->curblock->start == NULL) {
     perror("malloc");
     exit(1);
   }
@@ -72,10 +62,8 @@ void new_block(blocklist *bl)
   bl->curp = bl->curblock->start;
 }
 
-void *balloc(blocklist *bl)
-{
-  if (bl->head == NULL || (uintptr_t)bl->curp >= bl->curblock->end)
-  {
+void *balloc(blocklist *bl) {
+  if (bl->head == NULL || (uintptr_t)bl->curp >= bl->curblock->end) {
     new_block(bl);
   }
   void *result = bl->curp;
@@ -83,10 +71,8 @@ void *balloc(blocklist *bl)
   return result;
 }
 
-void free_blocklist(blocklist *bl)
-{
-  if (bl->head == NULL)
-  {
+void free_blocklist(blocklist *bl) {
+  if (bl->head == NULL) {
     free(bl);
     return;
   }
@@ -94,8 +80,7 @@ void free_blocklist(blocklist *bl)
   block *cur = bl->head;
   block *next;
 
-  while (cur != NULL)
-  {
+  while (cur != NULL) {
     next = cur->next;
     free(cur->start);
     free(cur);

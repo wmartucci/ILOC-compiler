@@ -43,9 +43,9 @@ typedef struct record
     operand_t operand3;
 } record_t;
 
-record_t *newop();
-void free_scheduler();
-void insert_op_before(record_t *new, record_t *successor);
-void remove_op(record_t *op);
+// record_t *newop();
+// void free_scheduler();
+// void insert_op_before(record_t *new, record_t *successor);
+// void remove_op(record_t *op);
 
 #endif /* OPERATION_H */

@@ -1,4 +1,5 @@
 #include "operation.h"
+#include <stdbool.h>
 
 typedef struct edge edge;
 
@@ -56,7 +57,8 @@ typedef struct {
 graph *init_graph(int size);
 void free_graph(graph *graph);
 
-void insert_node(graph *g, record_t *op, int idx);
+node *insert_node(graph *g, record_t *op);
 void insert_edge(node *src, node *snk, edgetype type);
+bool has_target(node *n, node *target);
 issue_delay delay(edgetype t);
 void make_dotfile(graph *graph, char *filename);

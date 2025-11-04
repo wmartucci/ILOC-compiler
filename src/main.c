@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
 
   free_parser();
   free_graph(g);
-  free_scheduler();
+  // free_scheduler();
   fclose(file);
   return 0;
 }
