@@ -44,7 +44,6 @@ graph *compute_dg(record_t *block) {
   int vr2;
   int vr3;
 
-  // DEF --> USE --> ANTI
   for (record_t *op = block->next; op != block; op = op->next) {
     node *n = insert_node(g, op);
 

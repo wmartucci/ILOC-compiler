@@ -1,7 +1,7 @@
 CC      = gcc
 CFLAGS  = -Wall -Wextra -g -O3
 
-SRCS    = main.c parser.c renamer.c scheduler.c operation.c graph.c block.c
+SRCS    = main.c parser.c renamer.c scheduler.c graph.c block.c
 EXEC 	= schedule
 
 all: build

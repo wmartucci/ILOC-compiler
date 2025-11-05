@@ -5,50 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-// #define BLKSIZE (2000 * sizeof(edge))
-
 char *edgetypes[3] = {"Data", "Conflict", "Serial"};
 
 blocklist *bl;
 int insert_idx = 0;
-
-// typedef struct block {
-//   edge *start;
-//   uintptr_t end;
-//   struct block *next;
-// } block;
-
-// block *headblock = NULL; // First block in block LL
-// block *curblock;         // Current block
-// edge *edgep;             // Current edge pointer
-
-// void addblock() {
-//   // Alloc block struct
-//   block *new = malloc(sizeof(block));
-//   if (new == NULL) {
-//     perror("malloc");
-//     exit(1);
-//   }
-
-//   if (headblock == NULL) {
-//     headblock = new;
-//   } else {
-//     curblock->next = new;
-//   }
-
-//   curblock = new;
-
-//   // Alloc memory for edges
-//   curblock->start = malloc(BLKSIZE);
-//   if (curblock->start == NULL) {
-//     perror("malloc");
-//     exit(1);
-//   }
-//   curblock->end = (uintptr_t)curblock->start + BLKSIZE;
-//   curblock->next = NULL;
-
-//   edgep = curblock->start;
-// }
 
 graph *init_graph(int size) {
   graph *graph = malloc(sizeof(graph) + size * sizeof(node));
@@ -63,39 +23,12 @@ graph *init_graph(int size) {
   return graph;
 }
 
-// void free_graph(graph *graph) {
-//   /* Free nodes */
-//   free(graph);
-
-//   /* Free edges */
-//   if (headblock == NULL) {
-//     return;
-//   }
-
-//   block *cur = headblock;
-//   block *next;
-
-//   while (cur != NULL) {
-//     next = cur->next;
-//     free(cur->start);
-//     free(cur);
-//     cur = next;
-//   }
-// }
-
 void free_graph(graph *graph) {
   /* Free nodes */
   free(graph);
 
   free_blocklist(bl);
 }
-
-// edge *newedge() {
-//   if (headblock == NULL || (uintptr_t)edgep >= curblock->end) {
-//     addblock();
-//   }
-//   return edgep++;
-// }
 
 void insert_edge(node *src, node *snk, edgetype type) {
   edge *e = balloc(bl);
@@ -184,7 +117,7 @@ void make_dotfile(graph *graph, char *filename) {
   // Construct output filename in the dot/ directory
   char output_filename[512];
   snprintf(output_filename, sizeof(output_filename),
-           "/storage-home/w/wam4/comp412/lab3/dot/%s.dot", basename);
+           "/storage-home/w/wam4/comp412/lab3/dot/_%s.dot", basename);
 
   FILE *file = fopen(output_filename, "w");
   if (file == NULL) {
