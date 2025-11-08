@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#define TEST (false)
+#define TEST (true)
 
 // Define the opcodes array (declared as extern in operation.h)
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
@@ -65,9 +65,6 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  if (TEST) {
-  }
-
   // Parse input block
   record_t *block = parse_block(file);
   if (block == NULL) {
@@ -79,15 +76,18 @@ int main(int argc, char **argv) {
   rename_registers(block);
 
   graph *g = compute_dg(block);
+
   compute_prios(g);
 
   if (dot_flag) {
     make_dotfile(g, filename);
   }
 
+  if (TEST) {
+  }
+
   free_parser();
   free_graph(g);
-  // free_scheduler();
   fclose(file);
   return 0;
 }

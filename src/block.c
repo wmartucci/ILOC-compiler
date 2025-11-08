@@ -1,7 +1,7 @@
 #include "block.h"
 #include <stdio.h>
 
-#define SIZE 2000
+// #define SIZE 2000
 
 struct block {
   void *start;
@@ -14,9 +14,10 @@ struct blocklist {
   block *curblock;
   void *curp;
   size_t elsize;
+  size_t blksize;
 };
 
-blocklist *new_blocklist(size_t elsize) {
+blocklist *new_blocklist(size_t elsize, size_t blksize) {
   blocklist *bl = malloc(sizeof(blocklist));
 
   if (bl == NULL) {
@@ -28,12 +29,13 @@ blocklist *new_blocklist(size_t elsize) {
   bl->curblock = NULL;
   bl->curp = NULL;
   bl->elsize = elsize;
+  bl->blksize = blksize;
 
   return bl;
 }
 
-void new_block(blocklist *bl) {
-  size_t blksize = SIZE * bl->elsize;
+void new_block(blocklist *bl, bool zerout) {
+  size_t blksize = bl->blksize * bl->elsize;
 
   // Alloc block struct
   block *new = malloc(sizeof(block));
@@ -51,7 +53,12 @@ void new_block(blocklist *bl) {
   bl->curblock = new;
 
   // Alloc memory for edges
-  bl->curblock->start = malloc(blksize);
+  if (zerout) {
+    bl->curblock->start = calloc(bl->blksize, bl->elsize);
+  } else {
+    bl->curblock->start = malloc(blksize);
+  }
+
   if (bl->curblock->start == NULL) {
     perror("malloc");
     exit(1);
@@ -62,9 +69,9 @@ void new_block(blocklist *bl) {
   bl->curp = bl->curblock->start;
 }
 
-void *balloc(blocklist *bl) {
+void *balloc(blocklist *bl, bool zerout) {
   if (bl->head == NULL || (uintptr_t)bl->curp >= bl->curblock->end) {
-    new_block(bl);
+    new_block(bl, zerout);
   }
   void *result = bl->curp;
   bl->curp = (void *)((char *)bl->curp + bl->elsize);

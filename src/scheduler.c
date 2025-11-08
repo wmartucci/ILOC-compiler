@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "block.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,8 +45,10 @@ graph *compute_dg(record_t *block) {
   int vr2;
   int vr3;
 
+  int idx = 0;
+
   for (record_t *op = block->next; op != block; op = op->next) {
-    node *n = insert_node(g, op);
+    node *n = insert_node(g, op, idx++);
 
     vr1 = op->operand1.virtual;
     vr2 = op->operand2.virtual;
@@ -98,11 +101,134 @@ graph *compute_dg(record_t *block) {
   return g;
 }
 
+
+
+
+
+
+
+
+
+
+#include <time.h>
+#include <string.h>
+#define BITS_PER_WORD 64
+#define WORD_INDEX(bit) ((bit) >> 6)
+#define BIT_OFFSET(bit) ((bit) & 63)
+
+typedef struct {
+    uint64_t *words;
+    int num_words;
+} bitset;
+
+static inline bitset* bitset_create(int n) {
+    bitset *bs = malloc(sizeof(bitset));
+    bs->num_words = (n + 63) >> 6;
+    bs->words = calloc(bs->num_words, sizeof(uint64_t));
+    return bs;
+}
+
+static inline void bitset_set(bitset *bs, int bit) {
+    bs->words[WORD_INDEX(bit)] |= (1ULL << BIT_OFFSET(bit));
+}
+
+static inline void bitset_union(bitset *dest, const bitset *src, int num_words) {
+    uint64_t *d = dest->words;
+    const uint64_t *s = src->words;
+    
+    // Unroll loop for better performance
+    int i = 0;
+    for (; i + 3 < num_words; i += 4) {
+        d[i] |= s[i];
+        d[i+1] |= s[i+1];
+        d[i+2] |= s[i+2];
+        d[i+3] |= s[i+3];
+    }
+    for (; i < num_words; i++) {
+        d[i] |= s[i];
+    }
+}
+
+static inline int bitset_count(const bitset *bs) {
+    int count = 0;
+    for (int i = 0; i < bs->num_words; i++) {
+        count += __builtin_popcountll(bs->words[i]);
+    }
+    return count;
+}
+
+
+int* compute_descendant_counts_optimized(graph *g) {
+    int n = g->size;
+    int num_words = (n + 63) >> 6;
+    
+    // Allocate aligned memory for better SIMD access
+    uint64_t *all_bits = aligned_alloc(64, n * num_words * sizeof(uint64_t));
+    memset(all_bits, 0, n * num_words * sizeof(uint64_t));
+    
+    bitset *descendants = malloc(n * sizeof(bitset));
+    int *counts = malloc(n * sizeof(int));
+    
+    for (int i = 0; i < n; i++) {
+        descendants[i].words = all_bits + (i * num_words);
+        descendants[i].num_words = num_words;
+    }
+    
+    // Process in order
+    for (int i = 0; i < n; i++) {
+        node *cur = &g->nodes[i];
+        uint64_t *my_words = descendants[i].words;
+        
+        for (edge *e = cur->outgoing_head; e != NULL; e = e->next_out) {
+            int child_idx = e->target->idx;
+            
+            // Set bit for child
+            my_words[WORD_INDEX(child_idx)] |= (1ULL << BIT_OFFSET(child_idx));
+            
+            // Prefetch child's bitset
+            __builtin_prefetch(descendants[child_idx].words, 0, 3);
+            
+            // Union operation
+            const uint64_t *child_words = descendants[child_idx].words;
+            for (int j = 0; j < num_words; j++) {
+                my_words[j] |= child_words[j];
+            }
+        }
+        
+        // Count using popcount
+        int count = 0;
+        for (int j = 0; j < num_words; j++) {
+            count += __builtin_popcountll(my_words[j]);
+        }
+        counts[i] = count;
+    }
+    
+    free(all_bits);
+    free(descendants);
+    
+    return counts;
+}
+
+
+
+
+
+
+
+
+
 void compute_prios(graph *g) {
+  clock_t start;
+  clock_t end;
+
+  start = clock();
+  int *counts = compute_descendant_counts_optimized(g);
+  end = clock();
+  printf("_optimized: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
   for (int i = 0; i < g->size; i++) {
-    node *n = &g->nodes[i];
-    n->prio = i;
+    g->nodes[i].prio = counts[i];
   }
+  
 }
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }

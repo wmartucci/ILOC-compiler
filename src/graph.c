@@ -18,7 +18,7 @@ graph *init_graph(int size) {
   }
 
   graph->size = size;
-  bl = new_blocklist(sizeof(edge));
+  bl = new_blocklist(sizeof(edge), 2000);
 
   return graph;
 }
@@ -31,7 +31,7 @@ void free_graph(graph *graph) {
 }
 
 void insert_edge(node *src, node *snk, edgetype type) {
-  edge *e = balloc(bl);
+  edge *e = balloc(bl, false);
   e->source = src;
   e->target = snk;
   e->type = type;
@@ -43,12 +43,13 @@ void insert_edge(node *src, node *snk, edgetype type) {
   snk->incoming_head = e;
 }
 
-node *insert_node(graph *g, record_t *op) {
+node *insert_node(graph *g, record_t *op, int idx) {
   node *n = &g->nodes[insert_idx++];
 
+  n->idx = idx;
   n->op = op;
   n->stat = UNREADY;
-  n->prio = -1;
+  n->prio = 0;
   n->outgoing_head = NULL;
   n->incoming_head = NULL;
 

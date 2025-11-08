@@ -30,6 +30,7 @@ typedef enum
 
 typedef struct
 {
+    int idx;
     record_t *op;
     edge *outgoing_head; // dependences
     edge *incoming_head; // dependers
@@ -49,7 +50,8 @@ struct edge
     edgetype type;
 };
 
-typedef struct {
+typedef struct
+{
     int size;
     node nodes[];
 } graph;
@@ -57,7 +59,7 @@ typedef struct {
 graph *init_graph(int size);
 void free_graph(graph *graph);
 
-node *insert_node(graph *g, record_t *op);
+node *insert_node(graph *g, record_t *op, int idx);
 void insert_edge(node *src, node *snk, edgetype type);
 bool has_target(node *n, node *target);
 issue_delay delay(edgetype t);
