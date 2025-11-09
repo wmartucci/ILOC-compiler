@@ -7,7 +7,6 @@
 
 char *edgetypes[3] = {"Data", "Conflict", "Serial"};
 
-blocklist *bl;
 int insert_idx = 0;
 
 graph *init_graph(int size) {
@@ -18,29 +17,34 @@ graph *init_graph(int size) {
   }
 
   graph->size = size;
-  bl = new_blocklist(sizeof(edge), 2000);
 
   return graph;
 }
 
-void free_graph(graph *graph) {
-  /* Free nodes */
-  free(graph);
+void free_graph(graph *g) {
+  for (int i = 0; i < g->size; i++) {
+    free(g->nodes[i].targets);
+    free(g->nodes[i].edgetypes);
+  }
 
-  free_blocklist(bl);
+  /* Free nodes */
+  free(g);
 }
 
-void insert_edge(node *src, node *snk, edgetype type) {
-  edge *e = balloc(bl, false);
-  e->source = src;
-  e->target = snk;
-  e->type = type;
+void alloc_edges(node *n, int ct) {
+  n->numedges = ct;
+  n->targets = malloc(ct * sizeof(int));
+  n->edgetypes = malloc(ct * sizeof(edgetype));
 
-  e->next_out = src->outgoing_head;
-  src->outgoing_head = e;
+  if (!n->targets || !n->edgetypes) {
+    perror("malloc");
+    exit(1);
+  }
+}
 
-  e->next_in = snk->incoming_head;
-  snk->incoming_head = e;
+void insert_edge(node *src, node *snk, int idx, edgetype type) {
+  src->targets[idx] = snk->idx;
+  src->edgetypes[idx] = type;
 }
 
 node *insert_node(graph *g, record_t *op, int idx) {
@@ -50,15 +54,13 @@ node *insert_node(graph *g, record_t *op, int idx) {
   n->op = op;
   n->stat = UNREADY;
   n->prio = 0;
-  n->outgoing_head = NULL;
-  n->incoming_head = NULL;
 
   return n;
 }
 
 bool has_target(node *n, node *target) {
-  for (edge *e = n->outgoing_head; e != NULL; e = e->next_out) {
-    if (e->target == target) {
+  for (int i = 0; i < n->numedges; i++) {
+    if (target->idx == n->targets[i]) {
       return true;
     }
   }
@@ -143,20 +145,22 @@ void make_dotfile(graph *graph, char *filename) {
   }
 
   // Edges
-  int snk_opnum;
   edgetype et;
+  node *snk;
 
   for (int i = 0; i < graph->size; i++) {
     n = graph->nodes[i];
     opnum = n.op->line;
 
-    for (edge *e = n.outgoing_head; e != NULL; e = e->next_out) {
-      snk_opnum = e->target->op->line;
-      et = e->type;
+    for (int j = 0; j < n.numedges; j++) {
+      snk = &graph->nodes[n.targets[j]];
 
-      fprintf(file, "%d -> %d [label = \"%s", opnum, snk_opnum, edgetypes[et]);
+      et = n.edgetypes[j];
+
+      fprintf(file, "%d -> %d [label = \"%s", opnum, snk->op->line,
+              edgetypes[et]);
       if (et == DATA) {
-        fprintf(file, ", vr%d", e->target->op->operand3.virtual);
+        fprintf(file, ", vr%d", snk->op->operand3.virtual);
       }
       fprintf(file, "\"];\n");
     }

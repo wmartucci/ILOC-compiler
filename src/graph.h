@@ -1,8 +1,6 @@
 #include "operation.h"
 #include <stdbool.h>
 
-typedef struct edge edge;
-
 typedef enum
 {
     DATA,
@@ -30,25 +28,14 @@ typedef enum
 
 typedef struct
 {
+    int numedges;
+    int *targets;
+    edgetype *edgetypes;
     int idx;
     record_t *op;
-    edge *outgoing_head; // dependences
-    edge *incoming_head; // dependers
     status stat;
     int prio;
 } node;
-
-/**
- * Forms part of a LL of a node's edges, hence next_out and _in.
- */
-struct edge
-{
-    node *source; // user
-    node *target; // definer
-    edge *next_out;
-    edge *next_in;
-    edgetype type;
-};
 
 typedef struct
 {
@@ -60,7 +47,8 @@ graph *init_graph(int size);
 void free_graph(graph *graph);
 
 node *insert_node(graph *g, record_t *op, int idx);
-void insert_edge(node *src, node *snk, edgetype type);
+void insert_edge(node *src, node *snk, int idx, edgetype type);
+void alloc_edges(node *n, int ct);
 bool has_target(node *n, node *target);
 issue_delay delay(edgetype t);
 void make_dotfile(graph *graph, char *filename);
