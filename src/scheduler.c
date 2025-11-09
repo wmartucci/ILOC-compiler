@@ -3,17 +3,18 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
 
 void handle_def(int vr, node *n, node **vr_to_node);
-void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx);
+void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx, int *parent_cts);
 void add_antideps_load(node *n, node *last_store, node **reads_sls,
-                       int *reads_end, int *edgeidx);
+                       int *reads_end, int *edgeidx, int *parent_cts);
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
-                         node **reads_sls, int *reads_end, int *edgeidx);
+                         node **reads_sls, int *reads_end, int *edgeidx, int *parent_cts);
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end, int *edgeidx, int vr1, int vr3);
+                        int *reads_end, int *edgeidx, int vr1, int vr3, int *parent_cts);
 bool valid_serial(node **reads_sls, int i, int vr1, int vr3);
 
 graph *compute_dg(record_t *block) {
@@ -35,7 +36,11 @@ graph *compute_dg(record_t *block) {
   // [node *]
   node **vr_to_node = calloc(numregs, sizeof(node *));
 
-  if (!reads_sls || !vr_to_node) {
+  int *parent_cts = calloc(opcount, sizeof(int));
+
+  int *parent_indices = calloc(opcount, sizeof(int));
+
+  if (!reads_sls || !vr_to_node || !parent_cts || !parent_indices) {
     perror("malloc/calloc");
     exit(1);
   }
@@ -69,8 +74,8 @@ graph *compute_dg(record_t *block) {
       alloc_edges(n, edgect);
 
       handle_def(vr3, n, vr_to_node);
-      handle_use(vr1, n, vr_to_node, &edgeidx);
-      add_antideps_load(n, last_store, reads_sls, &reads_end, &edgeidx);
+      handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
+      add_antideps_load(n, last_store, reads_sls, &reads_end, &edgeidx, parent_cts);
       break;
     case OUTPUT:
       edgect += last_store != NULL ? 1 : 0;
@@ -78,7 +83,7 @@ graph *compute_dg(record_t *block) {
       alloc_edges(n, edgect);
 
       add_antideps_output(n, last_store, &last_output, reads_sls, &reads_end,
-                          &edgeidx);
+                          &edgeidx, parent_cts);
       break;
     case STORE:
       // use: 1, 3
@@ -92,10 +97,10 @@ graph *compute_dg(record_t *block) {
       }
       alloc_edges(n, edgect);
 
-      handle_use(vr1, n, vr_to_node, &edgeidx);
-      handle_use(vr3, n, vr_to_node, &edgeidx);
+      handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
+      handle_use(vr3, n, vr_to_node, &edgeidx, parent_cts);
       add_antideps_store(n, &last_store, reads_sls, &reads_end, &edgeidx, vr1,
-                         vr3);
+                         vr3, parent_cts);
       break;
 
     /* OTHER */
@@ -113,9 +118,9 @@ graph *compute_dg(record_t *block) {
       alloc_edges(n, 2);
 
       handle_def(vr3, n, vr_to_node);
-      handle_use(vr1, n, vr_to_node, &edgeidx);
+      handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
       if (vr2 != vr1) {
-        handle_use(vr2, n, vr_to_node, &edgeidx);
+        handle_use(vr2, n, vr_to_node, &edgeidx, parent_cts);
       }
       break;
     default:
@@ -123,33 +128,66 @@ graph *compute_dg(record_t *block) {
     }
   }
 
+  // Fill parent arrays
+  for (int i = 0; i < g->size; i++) {
+    int ct = parent_cts[i];
+    node *n = &g->nodes[i];
+
+    // Allocate THIS node's parent array
+    n->numparents = ct;
+    n->parents = malloc(ct * sizeof(int));
+    if (!n->parents) {
+      perror("malloc");
+      exit(1);
+    }
+
+    // Add this node to all children's "parents" arrays
+    for (int j = 0; j < n->numedges; j++) {
+      int targidx = n->targets[j];
+      node *target = &g->nodes[targidx];
+
+      target->parents[parent_indices[targidx]++] = n->idx;
+    }
+  }
+
+  free(parent_cts);
+  free(parent_indices);
   free(reads_sls);
   free(vr_to_node);
   return g;
 }
 
-void compute_prios(graph *g) {}
+void compute_prios(graph *g) {
+  int *counts = compute_ancestors(g);
+  for (int i = 0; i < g->size; i++) {
+    g->nodes[i].prio = counts[i];
+  }
+  free(counts);
+}
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
 
-void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx) {
+void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx, int *parent_cts) {
   insert_edge(n, vr_to_node[vr], (*edgeidx)++, DATA);
+  parent_cts[vr_to_node[vr]->idx]++;
 }
 
 void add_antideps_load(node *n, node *last_store, node **reads_sls,
-                       int *reads_end, int *edgeidx) {
+                       int *reads_end, int *edgeidx, int *parent_cts) {
   if (last_store != NULL) {
     // Conflict edge to most recent store
     insert_edge(n, last_store, (*edgeidx)++, CONFLICT);
+    parent_cts[last_store->idx]++;
   }
   reads_sls[(*reads_end)++] = n;
 }
 
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
-                         node **reads_sls, int *reads_end, int *edgeidx) {
+                         node **reads_sls, int *reads_end, int *edgeidx, int *parent_cts) {
   if (last_store != NULL) {
     // Conflict edge to most recent store
     insert_edge(n, last_store, (*edgeidx)++, CONFLICT);
+    parent_cts[last_store->idx]++;
   }
   reads_sls[(*reads_end)++] = n;
 
@@ -157,18 +195,20 @@ void add_antideps_output(node *n, node *last_store, node **last_outputp,
   if (last_output != NULL) {
     // Serialization edge to most recent output
     insert_edge(n, last_output, (*edgeidx)++, SERIAL);
+    parent_cts[last_output->idx]++;
   }
 
   *last_outputp = n;
 }
 
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end, int *edgeidx, int vr1, int vr3) {
+                        int *reads_end, int *edgeidx, int vr1, int vr3, int *parent_cts) {
   node *last_store = *last_storep;
 
   if (last_store != NULL) {
     // Serialization edge to most recent store
     insert_edge(n, last_store, (*edgeidx)++, SERIAL);
+    parent_cts[last_store->idx]++;
   }
 
   // Serialization edges to all loads & ouputs since last store (or since
@@ -176,6 +216,7 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
   for (int i = 0; i < *reads_end; i++) {
     if (valid_serial(reads_sls, i, vr1, vr3)) {
       insert_edge(n, reads_sls[i], (*edgeidx)++, SERIAL);
+      parent_cts[reads_sls[i]->idx]++;
     }
   }
 

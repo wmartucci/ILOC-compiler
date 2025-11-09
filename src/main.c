@@ -80,10 +80,15 @@ int main(int argc, char **argv) {
 
   // Rename input block
   rename_registers(block);
-  
-  graph *g = compute_dg(block);
 
+  graph *g = compute_dg(block);
+  
+  
+  clock_t start = clock();
   compute_prios(g);
+  clock_t end = clock();
+  printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
+
 
   if (dot_flag) {
     make_dotfile(g, filename);

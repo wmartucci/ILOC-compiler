@@ -29,8 +29,10 @@ typedef enum
 typedef struct
 {
     int *targets;
+    int *parents;
     edgetype *edgetypes;
     int numedges;
+    int numparents;
     
     int idx;
     record_t *op;
@@ -50,6 +52,8 @@ void free_graph(graph *graph);
 node *insert_node(graph *g, record_t *op, int idx);
 void insert_edge(node *src, node *snk, int idx, edgetype type);
 void alloc_edges(node *n, int ct);
-bool has_target(node *n, node *target);
+void alloc_parents(node *n, int ct);
 issue_delay delay(edgetype t);
 void make_dotfile(graph *graph, char *filename);
+int* compute_descendants(graph *g);
+int* compute_ancestors(graph *g);
