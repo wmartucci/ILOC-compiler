@@ -13,7 +13,8 @@ void add_antideps_load(node *n, node *last_store, node **reads_sls,
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
                          node **reads_sls, int *reads_end, int *edgeidx);
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end, int *edgeidx);
+                        int *reads_end, int *edgeidx, int vr1, int vr3);
+bool valid_serial(node **reads_sls, int i, int vr1, int vr3);
 
 graph *compute_dg(record_t *block) {
   // block->opcode = number of operations
@@ -85,8 +86,7 @@ graph *compute_dg(record_t *block) {
 
       // Count serialization edges to loads/outputs since last store
       for (int i = 0; i < reads_end; i++) {
-        int read_def_vr = reads_sls[i]->op->operand3.virtual;
-        if (read_def_vr != vr1 && read_def_vr != vr3) {
+        if (valid_serial(reads_sls, i, vr1, vr3)) {
           edgect++;
         }
       }
@@ -94,7 +94,8 @@ graph *compute_dg(record_t *block) {
 
       handle_use(vr1, n, vr_to_node, &edgeidx);
       handle_use(vr3, n, vr_to_node, &edgeidx);
-      add_antideps_store(n, &last_store, reads_sls, &reads_end, &edgeidx);
+      add_antideps_store(n, &last_store, reads_sls, &reads_end, &edgeidx, vr1,
+                         vr3);
       break;
 
     /* OTHER */
@@ -162,7 +163,7 @@ void add_antideps_output(node *n, node *last_store, node **last_outputp,
 }
 
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end, int *edgeidx) {
+                        int *reads_end, int *edgeidx, int vr1, int vr3) {
   node *last_store = *last_storep;
 
   if (last_store != NULL) {
@@ -173,9 +174,8 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
   // Serialization edges to all loads & ouputs since last store (or since
   // beginning)
   for (int i = 0; i < *reads_end; i++) {
-    node *target = reads_sls[i];
-    if (!has_target(n, target)) {
-      insert_edge(n, target, (*edgeidx)++, SERIAL);
+    if (valid_serial(reads_sls, i, vr1, vr3)) {
+      insert_edge(n, reads_sls[i], (*edgeidx)++, SERIAL);
     }
   }
 
@@ -184,4 +184,9 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
 
   // Update last store value
   *last_storep = n;
+}
+
+bool valid_serial(node **reads_sls, int i, int vr1, int vr3) {
+  int read_def_vr = reads_sls[i]->op->operand3.virtual;
+  return (read_def_vr != vr1 && read_def_vr != vr3);
 }

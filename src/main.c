@@ -4,9 +4,15 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 
 #define TEST (true)
+
+/* Timing template */
+// clock_t start = clock();
+// clock_t end = clock();
+// printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
 
 // Define the opcodes array (declared as extern in operation.h)
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
@@ -74,7 +80,7 @@ int main(int argc, char **argv) {
 
   // Rename input block
   rename_registers(block);
-
+  
   graph *g = compute_dg(block);
 
   compute_prios(g);

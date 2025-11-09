@@ -18,6 +18,9 @@ graph *init_graph(int size) {
 
   graph->size = size;
 
+  // Initialize all nodes to zero (sets pointers to NULL)
+  memset(graph->nodes, 0, size * sizeof(node));
+
   return graph;
 }
 
