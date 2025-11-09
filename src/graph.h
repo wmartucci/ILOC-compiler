@@ -28,9 +28,10 @@ typedef enum
 
 typedef struct
 {
-    int numedges;
     int *targets;
     edgetype *edgetypes;
+    int numedges;
+    
     int idx;
     record_t *op;
     status stat;
