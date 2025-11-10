@@ -55,5 +55,5 @@ void alloc_edges(node *n, int ct);
 void alloc_parents(node *n, int ct);
 issue_delay delay(edgetype t);
 void make_dotfile(graph *graph, char *filename);
-int* compute_descendants(graph *g);
 int* compute_ancestors(graph *g);
+int *compute_maxpaths(graph *g);

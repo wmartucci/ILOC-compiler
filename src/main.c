@@ -89,7 +89,6 @@ int main(int argc, char **argv) {
   clock_t end = clock();
   printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
 
-
   if (dot_flag) {
     make_dotfile(g, filename);
   }

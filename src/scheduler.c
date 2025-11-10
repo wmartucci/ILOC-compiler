@@ -5,8 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
-
 void handle_def(int vr, node *n, node **vr_to_node);
 void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx, int *parent_cts);
 void add_antideps_load(node *n, node *last_store, node **reads_sls,
@@ -159,10 +157,12 @@ graph *compute_dg(record_t *block) {
 
 void compute_prios(graph *g) {
   int *counts = compute_ancestors(g);
+  int *maxpaths = compute_maxpaths(g);
   for (int i = 0; i < g->size; i++) {
-    g->nodes[i].prio = counts[i];
+    g->nodes[i].prio = counts[i] + 10 * maxpaths[i];
   }
   free(counts);
+  free(maxpaths);
 }
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
