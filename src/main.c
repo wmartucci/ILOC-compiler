@@ -83,9 +83,10 @@ int main(int argc, char **argv) {
   // Rename input block
   rename_registers(block);
 
+  // Create dependency graph
   graph *g = compute_dg(block);
-  
 
+  // Compute priorities
   compute_prios(g);
 
   if (dot_flag) {

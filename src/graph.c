@@ -30,6 +30,7 @@ void free_graph(graph *g) {
     free(g->nodes[i].targets);
     free(g->nodes[i].parents);
     free(g->nodes[i].edgetypes);
+    free(g->nodes[i].partypes);
   }
 
   /* Free nodes */
@@ -50,8 +51,9 @@ void alloc_edges(node *n, int ct) {
 void alloc_parents(node *n, int ct) {
   n->numparents = ct;
   n->parents = malloc(ct * sizeof(int));
+  n->partypes = malloc(ct * sizeof(edgetype));
 
-  if (!n->parents) {
+  if (!n->parents || !n->partypes) {
     perror("malloc");
     exit(1);
   }
@@ -70,6 +72,7 @@ node *insert_node(graph *g, record_t *op, int idx) {
   n->edgetypes = NULL;
   n->numparents = 0;
   n->parents = NULL;
+  n->partypes = NULL;
 
   n->idx = idx;
   n->op = op;

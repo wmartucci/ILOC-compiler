@@ -133,19 +133,25 @@ graph *compute_dg(record_t *block) {
     node *n = &g->nodes[i];
 
     // Allocate THIS node's parent array
-    n->numparents = ct;
-    n->parents = malloc(ct * sizeof(int));
-    if (!n->parents) {
-      perror("malloc");
-      exit(1);
-    }
+    // n->numparents = ct;
+    // n->parents = malloc(ct * sizeof(int));
+    // if (!n->parents) {
+    //   perror("malloc");
+    //   exit(1);
+    // }
+    alloc_parents(n, ct);
 
     // Add this node to all children's "parents" arrays
     for (int j = 0; j < n->numedges; j++) {
       int targidx = n->targets[j];
+      int et = n->edgetypes[j];
       node *target = &g->nodes[targidx];
 
-      target->parents[parent_indices[targidx]++] = n->idx;
+      int *paridxp = &parent_indices[targidx];
+      // target->parents[parent_indices[targidx]++] = n->idx;
+      target->parents[*paridxp] = n->idx;
+      target->partypes[*paridxp] = et;
+      (*paridxp)++;
     }
   }
 

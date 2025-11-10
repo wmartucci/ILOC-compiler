@@ -31,6 +31,7 @@ typedef struct
     int *targets;
     int *parents;
     edgetype *edgetypes;
+    edgetype *partypes;
     int numedges;
     int numparents;
     
