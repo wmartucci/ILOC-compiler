@@ -21,6 +21,8 @@ char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
 void print_usage();
 
 int main(int argc, char **argv) {
+  clock_t start = clock();
+
   // Option character
   int c;
 
@@ -83,22 +85,22 @@ int main(int argc, char **argv) {
 
   graph *g = compute_dg(block);
   
-  
-  clock_t start = clock();
+
   compute_prios(g);
-  clock_t end = clock();
-  printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
 
   if (dot_flag) {
     make_dotfile(g, filename);
   }
 
-  if (TEST) {
-  }
-
   free_parser();
   free_graph(g);
   fclose(file);
+
+  clock_t end = clock();
+  if (TEST) {
+    printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
+  }
+
   return 0;
 }
 

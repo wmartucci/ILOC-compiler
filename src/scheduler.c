@@ -13,7 +13,6 @@ void add_antideps_output(node *n, node *last_store, node **last_outputp,
                          node **reads_sls, int *reads_end, int *edgeidx, int *parent_cts);
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
                         int *reads_end, int *edgeidx, int vr1, int vr3, int *parent_cts);
-bool valid_serial(node **reads_sls, int i, int vr1, int vr3);
 
 graph *compute_dg(record_t *block) {
   // block->opcode = number of operations
@@ -89,7 +88,9 @@ graph *compute_dg(record_t *block) {
 
       // Count serialization edges to loads/outputs since last store
       for (int i = 0; i < reads_end; i++) {
-        if (valid_serial(reads_sls, i, vr1, vr3)) {
+        record_t *op = reads_sls[i]->op;
+        int targ_def_vr = op->operand3.virtual;
+        if (op->opcode != LOAD || (vr1 != targ_def_vr && vr3 != targ_def_vr)) {
           edgect++;
         }
       }
@@ -126,7 +127,7 @@ graph *compute_dg(record_t *block) {
     }
   }
 
-  // Fill parent arrays
+  /* Fill parent arrays */
   for (int i = 0; i < g->size; i++) {
     int ct = parent_cts[i];
     node *n = &g->nodes[i];
@@ -214,7 +215,9 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
   // Serialization edges to all loads & ouputs since last store (or since
   // beginning)
   for (int i = 0; i < *reads_end; i++) {
-    if (valid_serial(reads_sls, i, vr1, vr3)) {
+    record_t *op = reads_sls[i]->op;
+    int targ_def_vr = op->operand3.virtual;
+    if (op->opcode != LOAD || (vr1 != targ_def_vr && vr3 != targ_def_vr)) {
       insert_edge(n, reads_sls[i], (*edgeidx)++, SERIAL);
       parent_cts[reads_sls[i]->idx]++;
     }
@@ -225,9 +228,4 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
 
   // Update last store value
   *last_storep = n;
-}
-
-bool valid_serial(node **reads_sls, int i, int vr1, int vr3) {
-  int read_def_vr = reads_sls[i]->op->operand3.virtual;
-  return (read_def_vr != vr1 && read_def_vr != vr3);
 }
