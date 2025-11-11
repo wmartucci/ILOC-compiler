@@ -89,6 +89,9 @@ int main(int argc, char **argv) {
   // Compute priorities
   compute_prios(g);
 
+  // Schedule!
+  schedule(g);
+
   if (dot_flag) {
     make_dotfile(g, filename);
   }

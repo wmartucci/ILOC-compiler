@@ -34,11 +34,11 @@ typedef struct
     edgetype *partypes;
     int numedges;
     int numparents;
-    
     int idx;
     record_t *op;
     status stat;
     int prio;
+    int endcycle;
 } node;
 
 typedef struct

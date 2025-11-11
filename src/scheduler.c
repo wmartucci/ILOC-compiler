@@ -6,13 +6,16 @@
 #include <string.h>
 
 void handle_def(int vr, node *n, node **vr_to_node);
-void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx, int *parent_cts);
+void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
+                int *parent_cts);
 void add_antideps_load(node *n, node *last_store, node **reads_sls,
                        int *reads_end, int *edgeidx, int *parent_cts);
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
-                         node **reads_sls, int *reads_end, int *edgeidx, int *parent_cts);
+                         node **reads_sls, int *reads_end, int *edgeidx,
+                         int *parent_cts);
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end, int *edgeidx, int vr1, int vr3, int *parent_cts);
+                        int *reads_end, int *edgeidx, int vr1, int vr3,
+                        int *parent_cts);
 
 graph *compute_dg(record_t *block) {
   // block->opcode = number of operations
@@ -72,7 +75,8 @@ graph *compute_dg(record_t *block) {
 
       handle_def(vr3, n, vr_to_node);
       handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
-      add_antideps_load(n, last_store, reads_sls, &reads_end, &edgeidx, parent_cts);
+      add_antideps_load(n, last_store, reads_sls, &reads_end, &edgeidx,
+                        parent_cts);
       break;
     case OUTPUT:
       edgect += last_store != NULL ? 1 : 0;
@@ -172,9 +176,12 @@ void compute_prios(graph *g) {
   free(maxpaths);
 }
 
+void schedule(graph *g) { int cycle = 1; }
+
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
 
-void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx, int *parent_cts) {
+void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
+                int *parent_cts) {
   insert_edge(n, vr_to_node[vr], (*edgeidx)++, DATA);
   parent_cts[vr_to_node[vr]->idx]++;
 }
@@ -190,7 +197,8 @@ void add_antideps_load(node *n, node *last_store, node **reads_sls,
 }
 
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
-                         node **reads_sls, int *reads_end, int *edgeidx, int *parent_cts) {
+                         node **reads_sls, int *reads_end, int *edgeidx,
+                         int *parent_cts) {
   if (last_store != NULL) {
     // Conflict edge to most recent store
     insert_edge(n, last_store, (*edgeidx)++, CONFLICT);
@@ -209,7 +217,8 @@ void add_antideps_output(node *n, node *last_store, node **last_outputp,
 }
 
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end, int *edgeidx, int vr1, int vr3, int *parent_cts) {
+                        int *reads_end, int *edgeidx, int vr1, int vr3,
+                        int *parent_cts) {
   node *last_store = *last_storep;
 
   if (last_store != NULL) {

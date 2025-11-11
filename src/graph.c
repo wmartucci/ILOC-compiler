@@ -1,5 +1,6 @@
 #include "graph.h"
 #include "block.h"
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,11 +74,11 @@ node *insert_node(graph *g, record_t *op, int idx) {
   n->numparents = 0;
   n->parents = NULL;
   n->partypes = NULL;
-
   n->idx = idx;
   n->op = op;
   n->stat = UNREADY;
   n->prio = 0;
+  n->endcycle = INT_MAX;
 
   return n;
 }
@@ -187,130 +188,137 @@ void make_dotfile(graph *graph, char *filename) {
 }
 
 int *compute_ancestors(graph *g) {
-    int n = g->size;
-    int *counts = calloc(n, sizeof(int));
-    
-    int bitset_words = (n + 63) / 64;
-    
-    uint64_t *bitset_data = calloc(n * bitset_words, sizeof(uint64_t));
-    uint64_t **ancestors = malloc(n * sizeof(uint64_t*));
-    for (int i = 0; i < n; i++) {
-        ancestors[i] = bitset_data + i * bitset_words;
+  int n = g->size;
+  int *counts = calloc(n, sizeof(int));
+
+  int bitset_words = (n + 63) / 64;
+
+  uint64_t *bitset_data = calloc(n * bitset_words, sizeof(uint64_t));
+  uint64_t **ancestors = malloc(n * sizeof(uint64_t *));
+  for (int i = 0; i < n; i++) {
+    ancestors[i] = bitset_data + i * bitset_words;
+  }
+
+  int *min_word = malloc(n * sizeof(int));
+  int *max_word = malloc(n * sizeof(int));
+  for (int i = 0; i < n; i++) {
+    min_word[i] = bitset_words;
+    max_word[i] = -1;
+  }
+
+  // Process in reverse topological order
+  for (int i = n - 1; i >= 0; i--) {
+    node *curr = &g->nodes[i];
+
+    if (curr->numparents == 0)
+      continue;
+
+    uint64_t *curr_anc = ancestors[i];
+
+    // Special case: single parent (common case optimization)
+    if (curr->numparents == 1) {
+      int parent = curr->parents[0];
+      uint64_t *parent_anc = ancestors[parent];
+      int parent_word = parent >> 6;
+
+      // Copy parent's range
+      if (max_word[parent] >= 0) {
+        int p_min = min_word[parent];
+        int p_max = max_word[parent];
+
+        memcpy(curr_anc + p_min, parent_anc + p_min,
+               (p_max - p_min + 1) * sizeof(uint64_t));
+
+        min_word[i] = p_min < parent_word ? p_min : parent_word;
+        max_word[i] = p_max > parent_word ? p_max : parent_word;
+        counts[i] = counts[parent] + 1;
+      } else {
+        min_word[i] = max_word[i] = parent_word;
+        counts[i] = 1;
+      }
+
+      curr_anc[parent_word] |= (1ULL << (parent & 63));
+      continue;
     }
-    
-    int *min_word = malloc(n * sizeof(int));
-    int *max_word = malloc(n * sizeof(int));
-    for (int i = 0; i < n; i++) {
-        min_word[i] = bitset_words;
-        max_word[i] = -1;
+
+    // Multiple parents: find the one with most ancestors and copy it first
+    int best_parent = curr->parents[0];
+    int best_count = max_word[best_parent] >= 0
+                         ? (max_word[best_parent] - min_word[best_parent] + 1)
+                         : 0;
+
+    for (int j = 1; j < curr->numparents; j++) {
+      int parent = curr->parents[j];
+      int parent_range =
+          max_word[parent] >= 0 ? (max_word[parent] - min_word[parent] + 1) : 0;
+      if (parent_range > best_count) {
+        best_parent = parent;
+        best_count = parent_range;
+      }
     }
-    
-    // Process in reverse topological order
-    for (int i = n - 1; i >= 0; i--) {
-        node *curr = &g->nodes[i];
-        
-        if (curr->numparents == 0) continue;
-        
-        uint64_t *curr_anc = ancestors[i];
-        
-        // Special case: single parent (common case optimization)
-        if (curr->numparents == 1) {
-            int parent = curr->parents[0];
-            uint64_t *parent_anc = ancestors[parent];
-            int parent_word = parent >> 6;
-            
-            // Copy parent's range
-            if (max_word[parent] >= 0) {
-                int p_min = min_word[parent];
-                int p_max = max_word[parent];
-                
-                memcpy(curr_anc + p_min, parent_anc + p_min, 
-                       (p_max - p_min + 1) * sizeof(uint64_t));
-                
-                min_word[i] = p_min < parent_word ? p_min : parent_word;
-                max_word[i] = p_max > parent_word ? p_max : parent_word;
-                counts[i] = counts[parent] + 1;
-            } else {
-                min_word[i] = max_word[i] = parent_word;
-                counts[i] = 1;
-            }
-            
-            curr_anc[parent_word] |= (1ULL << (parent & 63));
-            continue;
-        }
-        
-        // Multiple parents: find the one with most ancestors and copy it first
-        int best_parent = curr->parents[0];
-        int best_count = max_word[best_parent] >= 0 ? 
-                        (max_word[best_parent] - min_word[best_parent] + 1) : 0;
-        
-        for (int j = 1; j < curr->numparents; j++) {
-            int parent = curr->parents[j];
-            int parent_range = max_word[parent] >= 0 ? 
-                              (max_word[parent] - min_word[parent] + 1) : 0;
-            if (parent_range > best_count) {
-                best_parent = parent;
-                best_count = parent_range;
-            }
-        }
-        
-        // Copy the largest parent's ancestors as a base
-        int curr_min = bitset_words;
-        int curr_max = -1;
-        
-        if (max_word[best_parent] >= 0) {
-            int p_min = min_word[best_parent];
-            int p_max = max_word[best_parent];
-            memcpy(curr_anc + p_min, ancestors[best_parent] + p_min,
-                   (p_max - p_min + 1) * sizeof(uint64_t));
-            curr_min = p_min;
-            curr_max = p_max;
-        }
-        
-        // Now merge remaining parents
-        for (int j = 0; j < curr->numparents; j++) {
-            int parent = curr->parents[j];
-            uint64_t *parent_anc = ancestors[parent];
-            int parent_word = parent >> 6;
-            
-            // Add parent bit
-            curr_anc[parent_word] |= (1ULL << (parent & 63));
-            if (parent_word < curr_min) curr_min = parent_word;
-            if (parent_word > curr_max) curr_max = parent_word;
-            
-            if (parent == best_parent) continue; // Already copied
-            
-            // Merge this parent's ancestors
-            if (max_word[parent] >= 0) {
-                int p_min = min_word[parent];
-                int p_max = max_word[parent];
-                
-                if (p_min < curr_min) curr_min = p_min;
-                if (p_max > curr_max) curr_max = p_max;
-                
-                for (int k = p_min; k <= p_max; k++) {
-                    curr_anc[k] |= parent_anc[k];
-                }
-            }
-        }
-        
-        min_word[i] = curr_min;
-        max_word[i] = curr_max;
-        
-        // Count
-        int count = 0;
-        for (int k = curr_min; k <= curr_max; k++) {
-            count += __builtin_popcountll(curr_anc[k]);
-        }
-        counts[i] = count;
+
+    // Copy the largest parent's ancestors as a base
+    int curr_min = bitset_words;
+    int curr_max = -1;
+
+    if (max_word[best_parent] >= 0) {
+      int p_min = min_word[best_parent];
+      int p_max = max_word[best_parent];
+      memcpy(curr_anc + p_min, ancestors[best_parent] + p_min,
+             (p_max - p_min + 1) * sizeof(uint64_t));
+      curr_min = p_min;
+      curr_max = p_max;
     }
-    
-    free(min_word);
-    free(max_word);
-    free(ancestors);
-    free(bitset_data);
-    
-    return counts;
+
+    // Now merge remaining parents
+    for (int j = 0; j < curr->numparents; j++) {
+      int parent = curr->parents[j];
+      uint64_t *parent_anc = ancestors[parent];
+      int parent_word = parent >> 6;
+
+      // Add parent bit
+      curr_anc[parent_word] |= (1ULL << (parent & 63));
+      if (parent_word < curr_min)
+        curr_min = parent_word;
+      if (parent_word > curr_max)
+        curr_max = parent_word;
+
+      if (parent == best_parent)
+        continue; // Already copied
+
+      // Merge this parent's ancestors
+      if (max_word[parent] >= 0) {
+        int p_min = min_word[parent];
+        int p_max = max_word[parent];
+
+        if (p_min < curr_min)
+          curr_min = p_min;
+        if (p_max > curr_max)
+          curr_max = p_max;
+
+        for (int k = p_min; k <= p_max; k++) {
+          curr_anc[k] |= parent_anc[k];
+        }
+      }
+    }
+
+    min_word[i] = curr_min;
+    max_word[i] = curr_max;
+
+    // Count
+    int count = 0;
+    for (int k = curr_min; k <= curr_max; k++) {
+      count += __builtin_popcountll(curr_anc[k]);
+    }
+    counts[i] = count;
+  }
+
+  free(min_word);
+  free(max_word);
+  free(ancestors);
+  free(bitset_data);
+
+  return counts;
 }
 
 int *compute_maxpaths(graph *g) {
