@@ -1,4 +1,13 @@
 #include "sets.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+bool isempty(node_list *list) { return list->size <= 0; }
+
+bool ready_isempty(ready_set *ready) {
+  return isempty(&ready->f0_only) && isempty(&ready->f1_only) &&
+         isempty(&ready->output) && isempty(&ready->unrestricted);
+}
 
 // Returns the highest priority (first) node in a list
 node *peek(node_list *list) {

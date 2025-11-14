@@ -1,5 +1,6 @@
 #include "graph.h"
 #include "block.h"
+#include "memwrap.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -315,6 +316,25 @@ int *compute_ancestors(graph *g) {
   free(max_word);
   free(ancestors);
   free(bitset_data);
+
+  return counts;
+}
+
+int *compute_ancestors_dup(graph *g) {
+  int sz = g->size;
+
+  int *counts = Calloc(sz, sizeof(int));
+
+  for (int i = sz - 1; i >= 0; i--) {
+    node *n = &g->nodes[i];
+    int ansct = n->numparents;
+
+    for (int j = 0; j < n->numparents; j++) {
+      ansct += counts[n->parents[j]];
+    }
+
+    counts[i] = ansct;
+  }
 
   return counts;
 }

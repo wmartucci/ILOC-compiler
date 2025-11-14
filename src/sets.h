@@ -1,13 +1,12 @@
 #ifndef SETS_H
 #define SETS_H
 
-#include <stdio.h>
 #include "graph.h"
 
 typedef struct {
     node **nodes;
-    size_t size;
-    size_t capacity;
+    int size;
+    int capacity;
 } node_list;
 
 typedef struct {
@@ -17,7 +16,8 @@ typedef struct {
     node_list output;
 } ready_set;
 
-void ready_add(ready_set *ready, node *n);
+bool isempty(node_list *list);
+bool ready_isempty(ready_set *ready);
 node *select_for_f0(ready_set *ready, bool *output_used);
 node *select_for_f1(ready_set *ready, bool *output_used);
 

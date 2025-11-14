@@ -7,7 +7,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TEST (false)
+#define TEST (true)
 
 /* Timing template */
 // clock_t start = clock();
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
   }
 
   // Schedule!
-  schedule(g);
+  // schedule(g);
 
   if (dot_flag) {
     make_dotfile(g, filename);

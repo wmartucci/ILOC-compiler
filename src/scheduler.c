@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define EXACT_ANSCESTORS (true)
+
 typedef struct {
   node **nodes;
   int size;
@@ -172,7 +174,7 @@ graph *compute_dg(record_t *block) {
 }
 
 void compute_prios(graph *g) {
-  int *counts = compute_ancestors(g);
+  int *counts = EXACT_ANSCESTORS ? compute_ancestors(g) : compute_ancestors_dup(g);
   int *maxpaths = compute_maxpaths(g);
   for (int i = 0; i < g->size; i++) {
     g->nodes[i].prio = counts[i] + 10 * maxpaths[i];

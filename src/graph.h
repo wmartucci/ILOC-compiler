@@ -60,5 +60,6 @@ issue_delay delay(edgetype t);
 void make_dotfile(graph *graph, char *filename);
 int* compute_ancestors(graph *g);
 int *compute_maxpaths(graph *g);
+int *compute_ancestors_dup(graph *g);
 
 #endif
