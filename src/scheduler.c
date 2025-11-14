@@ -1,19 +1,12 @@
 #include "scheduler.h"
 #include "block.h"
+#include "sets.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define EXACT_ANSCESTORS (true)
-
-typedef struct {
-  node **nodes;
-  int size;
-} activeset;
-
-void active_add(activeset *active, node *n);
-void active_remove_at(activeset *active, int index);
 
 void handle_def(int vr, node *n, node **vr_to_node);
 void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
@@ -174,7 +167,8 @@ graph *compute_dg(record_t *block) {
 }
 
 void compute_prios(graph *g) {
-  int *counts = EXACT_ANSCESTORS ? compute_ancestors(g) : compute_ancestors_dup(g);
+  int *counts =
+      EXACT_ANSCESTORS ? compute_ancestors(g) : compute_ancestors_dup(g);
   int *maxpaths = compute_maxpaths(g);
   for (int i = 0; i < g->size; i++) {
     g->nodes[i].prio = counts[i] + 10 * maxpaths[i];
@@ -183,45 +177,7 @@ void compute_prios(graph *g) {
   free(maxpaths);
 }
 
-void schedule(graph *g) {
-  int sz = g->size;
-
-  // Current cycle
-  // int cycle = 1;
-
-  // Maps node index to the cycle in which it retires
-  // int *endcycles = calloc(sz, sizeof(int));
-
-  // Populate ready list with leaves
-  // pqueue *ready = init_pqueue(sz);
-  for (int i = 0; i < sz; i++) {
-    node *n = &g->nodes[i];
-    // Topo order ensures no leaves occur after first non-leaf
-    // if (n->numedges == 0) {
-    // enqueue(ready, n);
-    // } else {
-    //   break;
-    // }
-  }
-
-  // Initialize active set
-  // activeset active = {NULL, 0};
-  // active.nodes = malloc(sz * sizeof(node *));
-
-  // // Used so both FUs don't do output
-  // bool output_flag;
-
-  // // while (ready->size > 0 || active.size > 0) {
-
-  // //   // FU1
-
-  // //   // FU2
-  // // }
-
-  // free(active.nodes);
-  // free(endcycles);
-  // free(ready);
-}
+void schedule(graph *g) {}
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
 
@@ -288,12 +244,4 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
 
   // Update last store value
   *last_storep = n;
-}
-
-void active_add(activeset *active, node *n) {
-  active->nodes[active->size++] = n;
-}
-
-void active_remove_at(activeset *active, int index) {
-  active->nodes[index] = active->nodes[--active->size];
 }

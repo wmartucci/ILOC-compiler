@@ -1,12 +1,114 @@
 #include "sets.h"
+#include "memwrap.h"
 #include <stdio.h>
 #include <stdlib.h>
 
-bool isempty(node_list *list) { return list->size <= 0; }
+void add_to_list_sorted(node_list *list, node *n);
+node *peek(node_list *list);
+node *find_best_candidate(node **candidates, int count);
+void ready_pop(ready_set *ready, node *n, bool *output_used);
 
-bool ready_isempty(ready_set *ready) {
-  return isempty(&ready->f0_only) && isempty(&ready->f1_only) &&
-         isempty(&ready->output) && isempty(&ready->unrestricted);
+void init_node_list(node_list *list, int capacity) {
+  list->capacity = capacity;
+  list->size = 0;
+  list->nodes = Malloc(capacity * sizeof(node *));
+}
+
+void init_ready_set(ready_set *ready, int capacity) {
+  init_node_list(&ready->f0_only, capacity);
+  init_node_list(&ready->f1_only, capacity);
+  init_node_list(&ready->output, capacity);
+  init_node_list(&ready->unrestricted, capacity);
+}
+
+void free_node_list(node_list *list) {
+  if (list->nodes != NULL) {
+    free(list->nodes);
+    list->nodes = NULL;
+    list->size = 0;
+    list->capacity = 0;
+  }
+}
+
+void free_ready_set(ready_set *ready) {
+  free_node_list(&ready->f0_only);
+  free_node_list(&ready->f1_only);
+  free_node_list(&ready->output);
+  free_node_list(&ready->unrestricted);
+}
+
+// Adds a node to the ready set
+void ready_add(ready_set *ready, node *n) {
+  n->stat = READY;
+  switch (n->op->opcode) {
+  case LOAD:
+  case STORE:
+    add_to_list_sorted(&ready->f0_only, n);
+    break;
+  case MULT:
+    add_to_list_sorted(&ready->f1_only, n);
+    break;
+  case OUTPUT:
+    add_to_list_sorted(&ready->output, n);
+    break;
+  default:
+    add_to_list_sorted(&ready->unrestricted, n);
+    break;
+  }
+}
+
+bool ready_is_empty(ready_set *ready) {
+  return list_is_empty(&ready->f0_only) && list_is_empty(&ready->f1_only) &&
+         list_is_empty(&ready->output) && list_is_empty(&ready->unrestricted);
+}
+
+node *pop_for_f0(ready_set *ready, bool *output_used) {
+  node *candidates[3] = {NULL, NULL, NULL};
+
+  // Peek at highest priority from each eligible list
+  candidates[0] = peek(&ready->f0_only);
+  candidates[1] = *output_used ? NULL : peek(&ready->output);
+  candidates[2] = peek(&ready->unrestricted);
+
+  // Find the candidate with highest priority
+  node *best = find_best_candidate(candidates, 3);
+
+  // Remove the best operation from its list
+  if (best != NULL) {
+    ready_pop(ready, best, output_used);
+  }
+
+  return best;
+}
+
+node *pop_for_f1(ready_set *ready, bool *output_used) {
+  node *candidates[3] = {NULL, NULL, NULL};
+
+  // Peek at highest priority from each eligible list
+  candidates[0] = peek(&ready->f1_only);
+  candidates[1] = *output_used ? NULL : peek(&ready->output);
+  candidates[2] = peek(&ready->unrestricted);
+
+  // Find the candidate with highest priority
+  node *best = find_best_candidate(candidates, 3);
+
+  // Remove the best operation from its list
+  if (best != NULL) {
+    ready_pop(ready, best, output_used);
+  }
+
+  return best;
+}
+
+void list_add(node_list *list, node *n, status stat) {
+  n->stat = stat;
+  list->nodes[list->size++] = n;
+}
+
+bool list_is_empty(node_list *list) { return list->size <= 0; }
+
+void list_remove_at(node_list *list, int index) {
+  list->nodes[index] = list->nodes[--list->size];
 }
 
 // Returns the highest priority (first) node in a list
@@ -43,25 +145,6 @@ void add_to_list_sorted(node_list *list, node *n) {
   list->size++;
 }
 
-// Adds a node to the ready set
-void ready_add(ready_set *ready, node *n) {
-  switch (n->op->opcode) {
-  case LOAD:
-  case STORE:
-    add_to_list_sorted(&ready->f0_only, n);
-    break;
-  case MULT:
-    add_to_list_sorted(&ready->f1_only, n);
-    break;
-  case OUTPUT:
-    add_to_list_sorted(&ready->output, n);
-    break;
-  default:
-    add_to_list_sorted(&ready->unrestricted, n);
-    break;
-  }
-}
-
 node *find_best_candidate(node **candidates, int count) {
   node *best = NULL;
   for (int i = 0; i < count; i++) {
@@ -92,42 +175,4 @@ void ready_pop(ready_set *ready, node *n, bool *output_used) {
     remove_top(&ready->unrestricted);
     break;
   }
-}
-
-node *select_for_f0(ready_set *ready, bool *output_used) {
-  node *candidates[3] = {NULL, NULL, NULL};
-
-  // Peek at highest priority from each eligible list
-  candidates[0] = peek(&ready->f0_only);
-  candidates[1] = *output_used ? NULL : peek(&ready->output);
-  candidates[2] = peek(&ready->unrestricted);
-
-  // Find the candidate with highest priority
-  node *best = find_best_candidate(candidates, 3);
-
-  // Remove the best operation from its list
-  if (best != NULL) {
-    ready_pop(ready, best, output_used);
-  }
-
-  return best;
-}
-
-node *select_for_f1(ready_set *ready, bool *output_used) {
-  node *candidates[3] = {NULL, NULL, NULL};
-
-  // Peek at highest priority from each eligible list
-  candidates[0] = peek(&ready->f1_only);
-  candidates[1] = *output_used ? NULL : peek(&ready->output);
-  candidates[2] = peek(&ready->unrestricted);
-
-  // Find the candidate with highest priority
-  node *best = find_best_candidate(candidates, 3);
-
-  // Remove the best operation from its list
-  if (best != NULL) {
-    ready_pop(ready, best, output_used);
-  }
-
-  return best;
 }
