@@ -1,6 +1,5 @@
 #include "scheduler.h"
 #include "block.h"
-#include "pqueue.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -192,12 +191,12 @@ void schedule(graph *g) {
   // int *endcycles = calloc(sz, sizeof(int));
 
   // Populate ready list with leaves
-  pqueue *ready = init_pqueue(sz);
+  // pqueue *ready = init_pqueue(sz);
   for (int i = 0; i < sz; i++) {
     node *n = &g->nodes[i];
     // Topo order ensures no leaves occur after first non-leaf
     // if (n->numedges == 0) {
-    enqueue(ready, n);
+    // enqueue(ready, n);
     // } else {
     //   break;
     // }
@@ -216,11 +215,6 @@ void schedule(graph *g) {
 
   // //   // FU2
   // // }
-
-  ppq(ready);
-  dequeue_at(ready, 0);
-
-  ppq(ready);
 
   // free(active.nodes);
   // free(endcycles);
