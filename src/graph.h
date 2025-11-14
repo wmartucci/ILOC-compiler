@@ -1,3 +1,6 @@
+#ifndef GRAPH_H
+#define GRAPH_H
+
 #include "operation.h"
 #include <stdbool.h>
 
@@ -38,7 +41,6 @@ typedef struct
     record_t *op;
     status stat;
     int prio;
-    int endcycle;
 } node;
 
 typedef struct
@@ -58,3 +60,5 @@ issue_delay delay(edgetype t);
 void make_dotfile(graph *graph, char *filename);
 int* compute_ancestors(graph *g);
 int *compute_maxpaths(graph *g);
+
+#endif

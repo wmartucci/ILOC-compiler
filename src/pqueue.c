@@ -9,6 +9,8 @@ pqueue *init_pqueue(int maxsize) {
     exit(1);
   }
 
+  pq->maxsize = maxsize;
+  pq->size = 0;
   return pq;
 }
 
@@ -29,6 +31,11 @@ void heapify_up(pqueue *pq, int index) {
 
 // Adds an item to the queue
 void enqueue(pqueue *pq, node *value) {
+  if (pq->size >= pq->maxsize) {
+    fprintf(stderr, "PQueue is full\n");
+    return;
+  }
+
   pq->items[pq->size++] = value;
   heapify_up(pq, pq->size - 1);
 }
@@ -52,14 +59,38 @@ void heapify_down(pqueue *pq, int index) {
 }
 
 // Removes an item from the queue
-node *dequeue(pqueue *pq) {
-  if (!pq->size) {
-    printf("Priority queue is empty\n");
+node *dequeue_at(pqueue *pq, int idx) {
+  if (pq->size <= 0) {
+    fprintf(stderr, "PQueue is empty\n");
     return NULL;
   }
 
-  node *item = pq->items[0];
-  pq->items[0] = pq->items[--pq->size];
-  heapify_down(pq, 0);
+  if (idx >= pq->size || idx < 0) {
+    fprintf(stderr, "Dequeue index %d out of range\n", idx);
+    return NULL;
+  }
+
+  node *item = pq->items[idx];
+  pq->items[idx] = pq->items[--pq->size];
+  heapify_down(pq, idx);
   return item;
+}
+
+node *peek(pqueue *pq, int idx) {
+  if (idx >= pq->size) {
+    fprintf(stderr, "Peek index %d out of range\n", idx);
+    return NULL;
+  }
+  return pq->items[idx];
+}
+
+void ppq(pqueue *pq) {
+  printf("[");
+  for (int i = 0; i < pq->size; i++) {
+    printf("%d", pq->items[i]->prio);
+    if (i < pq->size - 1) {
+      printf(", ");
+    }
+  }
+  printf("]\n");
 }

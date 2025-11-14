@@ -1,6 +1,5 @@
 #include "graph.h"
 #include "block.h"
-#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,7 +77,6 @@ node *insert_node(graph *g, record_t *op, int idx) {
   n->op = op;
   n->stat = UNREADY;
   n->prio = 0;
-  n->endcycle = INT_MAX;
 
   return n;
 }

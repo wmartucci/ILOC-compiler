@@ -1,9 +1,18 @@
 #include "scheduler.h"
 #include "block.h"
+#include "pqueue.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+typedef struct {
+  node **nodes;
+  int size;
+} activeset;
+
+void active_add(activeset *active, node *n);
+void active_remove_at(activeset *active, int index);
 
 void handle_def(int vr, node *n, node **vr_to_node);
 void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
@@ -88,7 +97,8 @@ graph *compute_dg(record_t *block) {
       break;
     case STORE:
       // use: 1, 3
-      edgect += last_store != NULL ? 3 : 2;
+      edgect += (vr1 != vr3) ? 2 : 1;
+      edgect += last_store != NULL ? 1 : 0;
 
       // Count serialization edges to loads/outputs since last store
       for (int i = 0; i < reads_end; i++) {
@@ -101,7 +111,9 @@ graph *compute_dg(record_t *block) {
       alloc_edges(n, edgect);
 
       handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
-      handle_use(vr3, n, vr_to_node, &edgeidx, parent_cts);
+      if (vr1 != vr3) {
+        handle_use(vr3, n, vr_to_node, &edgeidx, parent_cts);
+      }
       add_antideps_store(n, &last_store, reads_sls, &reads_end, &edgeidx, vr1,
                          vr3, parent_cts);
       break;
@@ -118,7 +130,8 @@ graph *compute_dg(record_t *block) {
     case RSHIFT:
       // def: 3
       // use: 1, 2
-      alloc_edges(n, 2);
+      edgect += (vr2 != vr1) ? 2 : 1;
+      alloc_edges(n, edgect);
 
       handle_def(vr3, n, vr_to_node);
       handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
@@ -137,12 +150,6 @@ graph *compute_dg(record_t *block) {
     node *n = &g->nodes[i];
 
     // Allocate THIS node's parent array
-    // n->numparents = ct;
-    // n->parents = malloc(ct * sizeof(int));
-    // if (!n->parents) {
-    //   perror("malloc");
-    //   exit(1);
-    // }
     alloc_parents(n, ct);
 
     // Add this node to all children's "parents" arrays
@@ -152,7 +159,6 @@ graph *compute_dg(record_t *block) {
       node *target = &g->nodes[targidx];
 
       int *paridxp = &parent_indices[targidx];
-      // target->parents[parent_indices[targidx]++] = n->idx;
       target->parents[*paridxp] = n->idx;
       target->partypes[*paridxp] = et;
       (*paridxp)++;
@@ -176,7 +182,50 @@ void compute_prios(graph *g) {
   free(maxpaths);
 }
 
-void schedule(graph *g) { int cycle = 1; }
+void schedule(graph *g) {
+  int sz = g->size;
+
+  // Current cycle
+  // int cycle = 1;
+
+  // Maps node index to the cycle in which it retires
+  // int *endcycles = calloc(sz, sizeof(int));
+
+  // Populate ready list with leaves
+  pqueue *ready = init_pqueue(sz);
+  for (int i = 0; i < sz; i++) {
+    node *n = &g->nodes[i];
+    // Topo order ensures no leaves occur after first non-leaf
+    // if (n->numedges == 0) {
+    enqueue(ready, n);
+    // } else {
+    //   break;
+    // }
+  }
+
+  // Initialize active set
+  // activeset active = {NULL, 0};
+  // active.nodes = malloc(sz * sizeof(node *));
+
+  // // Used so both FUs don't do output
+  // bool output_flag;
+
+  // // while (ready->size > 0 || active.size > 0) {
+
+  // //   // FU1
+
+  // //   // FU2
+  // // }
+
+  ppq(ready);
+  dequeue_at(ready, 0);
+
+  ppq(ready);
+
+  // free(active.nodes);
+  // free(endcycles);
+  // free(ready);
+}
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
 
@@ -243,4 +292,12 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
 
   // Update last store value
   *last_storep = n;
+}
+
+void active_add(activeset *active, node *n) {
+  active->nodes[active->size++] = n;
+}
+
+void active_remove_at(activeset *active, int index) {
+  active->nodes[index] = active->nodes[--active->size];
 }
