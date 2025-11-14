@@ -177,7 +177,60 @@ void compute_prios(graph *g) {
   free(maxpaths);
 }
 
-void schedule(graph *g) {}
+void schedule(graph *g) {
+  int sz = g->size;
+
+  // Initialize the ready set
+  ready_set ready = {0};
+  init_ready_set(&ready, sz);
+
+  // Put all leaves in ready set
+  for (int i = 0; i < sz; i++) {
+    node *n = &g->nodes[i];
+    if (n->numedges == 0) {
+      ready_add(&ready, n);
+    }
+  }
+
+  // Initialize active set
+  node_list active = {0};
+  init_node_list(&active, sz);
+
+  int cycle = 1;
+
+  // For each node, stores cycle in which it retires
+  int *endcycles = Malloc(sz * sizeof(int));
+
+  // Ensures both FUs don't perform output in same cycle
+  bool output_used;
+
+  while (!ready_is_empty(&ready) || !list_is_empty(&active)) {
+    output_used = false;
+
+    // Select operations for FUs
+    node *f0 = pop_for_f0(&ready, &output_used);
+    if (f0 != NULL) {
+      endcycles[f0->idx] = cycle + latencies[f0->op->opcode];
+      list_add(&active, f0, ACTIVE);
+    }
+
+    node *f1 = pop_for_f1(&ready, &output_used);
+    if (f1 != NULL) {
+      endcycles[f1->idx] = cycle + latencies[f1->op->opcode];
+      list_add(&active, f1, ACTIVE);
+    }
+
+    cycle++;
+
+    /* Retire completed ops and update ready list */
+
+    /* Add early readies to ready set */
+
+  }
+
+  free_ready_set(&ready);
+  free_node_list(&active);
+}
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
 

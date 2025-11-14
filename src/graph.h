@@ -4,6 +4,8 @@
 #include "operation.h"
 #include <stdbool.h>
 
+int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
+
 typedef enum
 {
     DATA,

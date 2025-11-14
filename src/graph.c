@@ -7,7 +7,6 @@
 #include <string.h>
 
 char *edgetypes[3] = {"Data", "Conflict", "Serial"};
-int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
 
 int insert_idx = 0;
 
