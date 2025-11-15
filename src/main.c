@@ -7,7 +7,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define TEST (true)
+#define TIME (false)
 
 /* Timing template */
 // clock_t start = clock();
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
   schedule(g);
 
   clock_t end = clock();
-  if (TEST) {
+  if (TIME) {
     printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
   }
 

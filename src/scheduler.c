@@ -232,19 +232,24 @@ void schedule(graph *g) {
       if (endcycles[n->idx] == cycle) {
         n->stat = RETIRED;
         list_remove_at(&active, i);
+        /* Accounts for the way list_remove_at works: replaces the victim (at
+         * index i) with the last element and decrements the size. Hence we want
+         * to examine the element at this same index in the next iteration
+         * because it will be the former last element of the list. */
+        i--;
       }
 
       // Check readiness of all ops that depend on n
-      for (int i = 0; i < n->numparents; i++) {
-        int n_parent_idx = n->parents[i];
+      for (int j = 0; j < n->numparents; j++) {
+        int n_parent_idx = n->parents[j];
         node *n_parent = &g->nodes[n_parent_idx];
 
         bool can_move_to_ready = true;
         /* Iterate over all the parent's children. If they're all retired (or
          * active serials), the parent can move to the ready set. */
-        for (int j = 0; j < n_parent->numedges; j++) {
-          edgetype et = n_parent->edgetypes[j];
-          int n_par_child_idx = n_parent->targets[j];
+        for (int k = 0; k < n_parent->numedges; k++) {
+          edgetype et = n_parent->edgetypes[k];
+          int n_par_child_idx = n_parent->targets[k];
           node *n_par_child = &g->nodes[n_par_child_idx];
 
           if (n_par_child->stat != RETIRED) {
@@ -351,5 +356,5 @@ void print_ops(node *f0, node *f1) {
     printf("nop");
   }
 
-  printf(" ]");
+  printf(" ]\n");
 }
