@@ -3,8 +3,9 @@
 
 #include "operation.h"
 #include <stdbool.h>
+#include <stdio.h>
 
-int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
+extern int latencies[10];
 
 typedef enum
 {
@@ -63,5 +64,7 @@ void make_dotfile(graph *graph, char *filename);
 int* compute_ancestors(graph *g);
 int *compute_maxpaths(graph *g);
 int *compute_ancestors_dup(graph *g);
+
+void fprintop(FILE *file, record_t *op);
 
 #endif

@@ -1,12 +1,13 @@
 #include "scheduler.h"
 #include "block.h"
+#include "memwrap.h"
 #include "sets.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define EXACT_ANSCESTORS (true)
+#define EXACT_ANSCESTORS (false)
 
 void handle_def(int vr, node *n, node **vr_to_node);
 void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
@@ -19,6 +20,7 @@ void add_antideps_output(node *n, node *last_store, node **last_outputp,
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
                         int *reads_end, int *edgeidx, int vr1, int vr3,
                         int *parent_cts);
+void print_ops(node *f0, node *f1);
 
 graph *compute_dg(record_t *block) {
   // block->opcode = number of operations
@@ -220,14 +222,48 @@ void schedule(graph *g) {
       list_add(&active, f1, ACTIVE);
     }
 
+    print_ops(f0, f1);
+
     cycle++;
 
     /* Retire completed ops and update ready list */
+    for (int i = 0; i < active.size; i++) {
+      node *n = active.nodes[i];
+      if (endcycles[n->idx] == cycle) {
+        n->stat = RETIRED;
+        list_remove_at(&active, i);
+      }
 
-    /* Add early readies to ready set */
+      // Check readiness of all ops that depend on n
+      for (int i = 0; i < n->numparents; i++) {
+        int n_parent_idx = n->parents[i];
+        node *n_parent = &g->nodes[n_parent_idx];
 
+        bool can_move_to_ready = true;
+        /* Iterate over all the parent's children. If they're all retired (or
+         * active serials), the parent can move to the ready set. */
+        for (int j = 0; j < n_parent->numedges; j++) {
+          edgetype et = n_parent->edgetypes[j];
+          int n_par_child_idx = n_parent->targets[j];
+          node *n_par_child = &g->nodes[n_par_child_idx];
+
+          if (n_par_child->stat != RETIRED) {
+            // Handles serial edge case
+            if (!(et == SERIAL && n_par_child->stat == ACTIVE)) {
+              can_move_to_ready = false;
+              break;
+            }
+          }
+        }
+
+        if (can_move_to_ready) {
+          ready_add(&ready, n_parent);
+        }
+      }
+    }
   }
 
+  free(endcycles);
   free_ready_set(&ready);
   free_node_list(&active);
 }
@@ -297,4 +333,23 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
 
   // Update last store value
   *last_storep = n;
+}
+
+void print_ops(node *f0, node *f1) {
+  printf("[ ");
+  if (f0) {
+    fprintop(stdout, f0->op);
+  } else {
+    printf("nop");
+  }
+
+  printf(" ; ");
+
+  if (f1) {
+    fprintop(stdout, f1->op);
+  } else {
+    printf("nop");
+  }
+
+  printf(" ]");
 }

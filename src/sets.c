@@ -7,6 +7,7 @@ void add_to_list_sorted(node_list *list, node *n);
 node *peek(node_list *list);
 node *find_best_candidate(node **candidates, int count);
 void ready_pop(ready_set *ready, node *n, bool *output_used);
+void plist(node_list *list);
 
 void init_node_list(node_list *list, int capacity) {
   list->capacity = capacity;
@@ -100,6 +101,17 @@ node *pop_for_f1(ready_set *ready, bool *output_used) {
   return best;
 }
 
+void pready(ready_set *ready) {
+  printf("f0: ");
+  plist(&ready->f0_only);
+  printf("f1: ");
+  plist(&ready->f1_only);
+  printf("OP: ");
+  plist(&ready->output);
+  printf("UR: ");
+  plist(&ready->unrestricted);
+}
+
 void list_add(node_list *list, node *n, status stat) {
   n->stat = stat;
   list->nodes[list->size++] = n;
@@ -109,6 +121,19 @@ bool list_is_empty(node_list *list) { return list->size <= 0; }
 
 void list_remove_at(node_list *list, int index) {
   list->nodes[index] = list->nodes[--list->size];
+}
+
+void plist(node_list *list) {
+  printf("[");
+  for (int i = 0; i < list->size; i++) {
+    node *n = list->nodes[i];
+    printf("(%d, %d)", n->op->line, n->prio);
+
+    if (i < list->size - 1) {
+      printf(", ");
+    }
+  }
+  printf("]\n");
 }
 
 // Returns the highest priority (first) node in a list

@@ -2,10 +2,10 @@
 #include "block.h"
 #include "memwrap.h"
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
 char *edgetypes[3] = {"Data", "Conflict", "Serial"};
 
 int insert_idx = 0;

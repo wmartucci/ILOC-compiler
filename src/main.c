@@ -86,15 +86,17 @@ int main(int argc, char **argv) {
   graph *g = compute_dg(block);
 
   // Compute priorities
-  clock_t start = clock();
   compute_prios(g);
+
+  clock_t start = clock();
+
+  // Schedule!
+  schedule(g);
+
   clock_t end = clock();
   if (TEST) {
     printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
   }
-
-  // Schedule!
-  // schedule(g);
 
   if (dot_flag) {
     make_dotfile(g, filename);
