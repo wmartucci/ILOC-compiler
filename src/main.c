@@ -88,19 +88,12 @@ int main(int argc, char **argv) {
   // Compute priorities
   compute_prios(g);
 
-  clock_t start = clock();
-
-  // Schedule!
-  schedule(g);
-
-  clock_t end = clock();
-  if (TIME) {
-    printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
-  }
-
   if (dot_flag) {
     make_dotfile(g, filename);
   }
+
+  // Schedule!
+  schedule(g);
 
   free_parser();
   free_graph(g);

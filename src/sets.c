@@ -120,6 +120,7 @@ void list_add(node_list *list, node *n, status stat) {
 bool list_is_empty(node_list *list) { return list->size <= 0; }
 
 void list_remove_at(node_list *list, int index) {
+  // Replace the node at 'index' with the last node, then decrement 'size'
   list->nodes[index] = list->nodes[--list->size];
 }
 

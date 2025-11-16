@@ -21,6 +21,8 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
                         int *reads_end, int *edgeidx, int vr1, int vr3,
                         int *parent_cts);
 void print_ops(node *f0, node *f1);
+bool node_is_ready(graph *g, node *n);
+void release_ready_parents(graph *g, node *n, ready_set *ready);
 
 graph *compute_dg(record_t *block) {
   // block->opcode = number of operations
@@ -229,41 +231,29 @@ void schedule(graph *g) {
     /* Retire completed ops and update ready list */
     for (int i = 0; i < active.size; i++) {
       node *n = active.nodes[i];
-      if (endcycles[n->idx] == cycle) {
-        n->stat = RETIRED;
-        list_remove_at(&active, i);
-        /* Accounts for the way list_remove_at works: replaces the victim (at
-         * index i) with the last element and decrements the size. Hence we want
-         * to examine the element at this same index in the next iteration
-         * because it will be the former last element of the list. */
-        i--;
+
+      // Check if n retired
+      if (endcycles[n->idx] > cycle) {
+        continue;
       }
+      n->stat = RETIRED;
+      list_remove_at(&active, i);
+      /* Accounts for the way list_remove_at works: replaces the victim (at
+       * index i) with the last element and decrements the size. Hence we want
+       * to examine the element at this same index in the next iteration
+       * because it will be the former last element of the list. */
+      i--;
 
       // Check readiness of all ops that depend on n
-      for (int j = 0; j < n->numparents; j++) {
-        int n_parent_idx = n->parents[j];
-        node *n_parent = &g->nodes[n_parent_idx];
+      release_ready_parents(g, n, &ready);
+    }
 
-        bool can_move_to_ready = true;
-        /* Iterate over all the parent's children. If they're all retired (or
-         * active serials), the parent can move to the ready set. */
-        for (int k = 0; k < n_parent->numedges; k++) {
-          edgetype et = n_parent->edgetypes[k];
-          int n_par_child_idx = n_parent->targets[k];
-          node *n_par_child = &g->nodes[n_par_child_idx];
+    /* Move early releases to ready set */
+    for (int i = 0; i < active.size; i++) {
+      node *n = active.nodes[i];
 
-          if (n_par_child->stat != RETIRED) {
-            // Handles serial edge case
-            if (!(et == SERIAL && n_par_child->stat == ACTIVE)) {
-              can_move_to_ready = false;
-              break;
-            }
-          }
-        }
-
-        if (can_move_to_ready) {
-          ready_add(&ready, n_parent);
-        }
+      if (n->op->opcode == LOAD || n->op->opcode == STORE || n->op->opcode == OUTPUT) {
+        release_ready_parents(g, n, &ready);
       }
     }
   }
@@ -357,4 +347,47 @@ void print_ops(node *f0, node *f1) {
   }
 
   printf(" ]\n");
+}
+
+bool node_is_ready(graph *g, node *n) {
+  for (int i = 0; i < n->numedges; i++) {
+    edgetype et = n->edgetypes[i];
+
+    int child_idx = n->targets[i];
+    node *child = &g->nodes[child_idx];
+
+    if (child->stat != RETIRED && !(et == SERIAL && child->stat == ACTIVE)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void pactive(node_list *active, int *endcycles) {
+  printf("[");
+  for (int i = 0; i < active->size; i++) {
+    node *n = active->nodes[i];
+    printf("(%d, %d)", n->op->line, endcycles[n->idx]);
+
+    if (i < active->size - 1) {
+      printf(", ");
+    }
+  }
+  printf("]\n");
+}
+
+void release_ready_parents(graph *g, node *n, ready_set *ready) {
+  for (int i = 0; i < n->numparents; i++) {
+    /* If we didn't retire n, we're only interested in parents with a serial
+     * edge. Parents with non-serial edges to n are plainly unready. */
+    if (n->stat == ACTIVE && n->partypes[i] != SERIAL) {
+      continue;
+    }
+
+    node *n_parent = &g->nodes[n->parents[i]];
+
+    if (n_parent->stat == UNREADY && node_is_ready(g, n_parent)) {
+      ready_add(ready, n_parent);
+    }
+  }
 }
