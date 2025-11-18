@@ -15,7 +15,7 @@ nop: ${SRCS}
 	${CC} -Wall -Wextra -g -O0 -o ${EXEC} $^
 
 clean:
-	${RM} *.o ${EXEC} core.*
+	${RM} *.o ${EXEC} core.* *.log
 
 clean2: clean
 	${RM} ../dot/*

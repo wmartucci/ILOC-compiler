@@ -233,28 +233,17 @@ void schedule(graph *g) {
       node *n = active.nodes[i];
 
       // Check if n retired
-      if (endcycles[n->idx] > cycle) {
+      if (endcycles[n->idx] == cycle) {
+        n->stat = RETIRED;
+        list_remove_at(&active, i--);
+      } else if (n->op->opcode != LOAD && n->op->opcode != STORE &&
+                 n->op->opcode != OUTPUT) {
+        // Memop means need to check for early releases
         continue;
       }
-      n->stat = RETIRED;
-      list_remove_at(&active, i);
-      /* Accounts for the way list_remove_at works: replaces the victim (at
-       * index i) with the last element and decrements the size. Hence we want
-       * to examine the element at this same index in the next iteration
-       * because it will be the former last element of the list. */
-      i--;
 
       // Check readiness of all ops that depend on n
       release_ready_parents(g, n, &ready);
-    }
-
-    /* Move early releases to ready set */
-    for (int i = 0; i < active.size; i++) {
-      node *n = active.nodes[i];
-
-      if (n->op->opcode == LOAD || n->op->opcode == STORE || n->op->opcode == OUTPUT) {
-        release_ready_parents(g, n, &ready);
-      }
     }
   }
 
