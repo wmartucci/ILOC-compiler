@@ -1,5 +1,5 @@
 CC      = gcc
-CFLAGS  = -march=native -funroll-loops -ffast-math -Wall -Wextra -g -O3
+CFLAGS  = -Wall -Wextra -g -O3
 
 SRCS    = main.c parser.c renamer.c scheduler.c graph.c block.c sets.c memwrap.c
 EXEC 	= schedule
@@ -15,7 +15,7 @@ nop: ${SRCS}
 	${CC} -Wall -Wextra -g -O0 -o ${EXEC} $^
 
 clean:
-	${RM} *.o ${EXEC} core.* *.log
+	${RM} *.o ${EXEC} core.* *.log .gdb_history ../auto/*.log
 
 clean2: clean
 	${RM} ../dot/*

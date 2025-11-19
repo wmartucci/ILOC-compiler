@@ -7,8 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define EXACT_ANSCESTORS (false)
-
 void handle_def(int vr, node *n, node **vr_to_node);
 void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
                 int *parent_cts);
@@ -171,13 +169,10 @@ graph *compute_dg(record_t *block) {
 }
 
 void compute_prios(graph *g) {
-  int *counts =
-      EXACT_ANSCESTORS ? compute_ancestors(g) : compute_ancestors_dup(g);
   int *maxpaths = compute_maxpaths(g);
   for (int i = 0; i < g->size; i++) {
-    g->nodes[i].prio = counts[i] + 10 * maxpaths[i];
+    g->nodes[i].prio = maxpaths[i];
   }
-  free(counts);
   free(maxpaths);
 }
 
@@ -236,8 +231,7 @@ void schedule(graph *g) {
       if (endcycles[n->idx] == cycle) {
         n->stat = RETIRED;
         list_remove_at(&active, i--);
-      } else if (n->op->opcode != LOAD && n->op->opcode != STORE &&
-                 n->op->opcode != OUTPUT) {
+      } else if (n->op->opcode != LOAD && n->op->opcode != STORE) {
         // Memop means need to check for early releases
         continue;
       }
