@@ -1,19 +1,26 @@
 #include "scheduler.h"
 #include "block.h"
+#include "memwrap.h"
+#include "sets.h"
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
+#include <string.h>
 
 void handle_def(int vr, node *n, node **vr_to_node);
-void handle_use(int vr, node *n, node **vr_to_node);
+void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
+                int *parent_cts);
 void add_antideps_load(node *n, node *last_store, node **reads_sls,
-                       int *reads_end);
+                       int *reads_end, int *edgeidx, int *parent_cts);
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
-                         node **reads_sls, int *reads_end);
+                         node **reads_sls, int *reads_end, int *edgeidx,
+                         int *parent_cts);
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end);
+                        int *reads_end, int *edgeidx, int vr1, int vr3,
+                        int *parent_cts);
+void print_ops(node *f0, node *f1);
+bool node_is_ready(graph *g, node *n);
+void release_ready_parents(graph *g, node *n, ready_set *ready);
 
 graph *compute_dg(record_t *block) {
   // block->opcode = number of operations
@@ -34,7 +41,11 @@ graph *compute_dg(record_t *block) {
   // [node *]
   node **vr_to_node = calloc(numregs, sizeof(node *));
 
-  if (!reads_sls || !vr_to_node) {
+  int *parent_cts = calloc(opcount, sizeof(int));
+
+  int *parent_indices = calloc(opcount, sizeof(int));
+
+  if (!reads_sls || !vr_to_node || !parent_cts || !parent_indices) {
     perror("malloc/calloc");
     exit(1);
   }
@@ -46,6 +57,8 @@ graph *compute_dg(record_t *block) {
   int vr3;
 
   int idx = 0;
+  int edgeidx;
+  int edgect;
 
   for (record_t *op = block->next; op != block; op = op->next) {
     node *n = insert_node(g, op, idx++);
@@ -54,23 +67,51 @@ graph *compute_dg(record_t *block) {
     vr2 = op->operand2.virtual;
     vr3 = op->operand3.virtual;
 
+    edgeidx = 0;
+    edgect = 0;
+
     switch (op->opcode) {
     /* MEMOPS */
     case LOAD:
       // def: 3
       // use: 1
+      edgect += last_store != NULL ? 2 : 1;
+      alloc_edges(n, edgect);
+
       handle_def(vr3, n, vr_to_node);
-      handle_use(vr1, n, vr_to_node);
-      add_antideps_load(n, last_store, reads_sls, &reads_end);
+      handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
+      add_antideps_load(n, last_store, reads_sls, &reads_end, &edgeidx,
+                        parent_cts);
       break;
     case OUTPUT:
-      add_antideps_output(n, last_store, &last_output, reads_sls, &reads_end);
+      edgect += last_store != NULL ? 1 : 0;
+      edgect += last_output != NULL ? 1 : 0;
+      alloc_edges(n, edgect);
+
+      add_antideps_output(n, last_store, &last_output, reads_sls, &reads_end,
+                          &edgeidx, parent_cts);
       break;
     case STORE:
       // use: 1, 3
-      handle_use(vr1, n, vr_to_node);
-      handle_use(vr3, n, vr_to_node);
-      add_antideps_store(n, &last_store, reads_sls, &reads_end);
+      edgect += (vr1 != vr3) ? 2 : 1;
+      edgect += last_store != NULL ? 1 : 0;
+
+      // Count serialization edges to loads/outputs since last store
+      for (int i = 0; i < reads_end; i++) {
+        record_t *op = reads_sls[i]->op;
+        int targ_def_vr = op->operand3.virtual;
+        if (op->opcode != LOAD || (vr1 != targ_def_vr && vr3 != targ_def_vr)) {
+          edgect++;
+        }
+      }
+      alloc_edges(n, edgect);
+
+      handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
+      if (vr1 != vr3) {
+        handle_use(vr3, n, vr_to_node, &edgeidx, parent_cts);
+      }
+      add_antideps_store(n, &last_store, reads_sls, &reads_end, &edgeidx, vr1,
+                         vr3, parent_cts);
       break;
 
     /* OTHER */
@@ -85,10 +126,13 @@ graph *compute_dg(record_t *block) {
     case RSHIFT:
       // def: 3
       // use: 1, 2
+      edgect += (vr2 != vr1) ? 2 : 1;
+      alloc_edges(n, edgect);
+
       handle_def(vr3, n, vr_to_node);
-      handle_use(vr1, n, vr_to_node);
+      handle_use(vr1, n, vr_to_node, &edgeidx, parent_cts);
       if (vr2 != vr1) {
-        handle_use(vr2, n, vr_to_node);
+        handle_use(vr2, n, vr_to_node, &edgeidx, parent_cts);
       }
       break;
     default:
@@ -96,188 +140,169 @@ graph *compute_dg(record_t *block) {
     }
   }
 
+  /* Fill parent arrays */
+  for (int i = 0; i < g->size; i++) {
+    int ct = parent_cts[i];
+    node *n = &g->nodes[i];
+
+    // Allocate THIS node's parent array
+    alloc_parents(n, ct);
+
+    // Add this node to all children's "parents" arrays
+    for (int j = 0; j < n->numedges; j++) {
+      int targidx = n->targets[j];
+      int et = n->edgetypes[j];
+      node *target = &g->nodes[targidx];
+
+      int *paridxp = &parent_indices[targidx];
+      target->parents[*paridxp] = n->idx;
+      target->partypes[*paridxp] = et;
+      (*paridxp)++;
+    }
+  }
+
+  free(parent_cts);
+  free(parent_indices);
   free(reads_sls);
   free(vr_to_node);
   return g;
 }
 
-
-
-
-
-
-
-
-
-
-#include <time.h>
-#include <string.h>
-#define BITS_PER_WORD 64
-#define WORD_INDEX(bit) ((bit) >> 6)
-#define BIT_OFFSET(bit) ((bit) & 63)
-
-typedef struct {
-    uint64_t *words;
-    int num_words;
-} bitset;
-
-static inline bitset* bitset_create(int n) {
-    bitset *bs = malloc(sizeof(bitset));
-    bs->num_words = (n + 63) >> 6;
-    bs->words = calloc(bs->num_words, sizeof(uint64_t));
-    return bs;
-}
-
-static inline void bitset_set(bitset *bs, int bit) {
-    bs->words[WORD_INDEX(bit)] |= (1ULL << BIT_OFFSET(bit));
-}
-
-static inline void bitset_union(bitset *dest, const bitset *src, int num_words) {
-    uint64_t *d = dest->words;
-    const uint64_t *s = src->words;
-    
-    // Unroll loop for better performance
-    int i = 0;
-    for (; i + 3 < num_words; i += 4) {
-        d[i] |= s[i];
-        d[i+1] |= s[i+1];
-        d[i+2] |= s[i+2];
-        d[i+3] |= s[i+3];
-    }
-    for (; i < num_words; i++) {
-        d[i] |= s[i];
-    }
-}
-
-static inline int bitset_count(const bitset *bs) {
-    int count = 0;
-    for (int i = 0; i < bs->num_words; i++) {
-        count += __builtin_popcountll(bs->words[i]);
-    }
-    return count;
-}
-
-
-int* compute_descendant_counts_optimized(graph *g) {
-    int n = g->size;
-    int num_words = (n + 63) >> 6;
-    
-    // Allocate aligned memory for better SIMD access
-    uint64_t *all_bits = aligned_alloc(64, n * num_words * sizeof(uint64_t));
-    memset(all_bits, 0, n * num_words * sizeof(uint64_t));
-    
-    bitset *descendants = malloc(n * sizeof(bitset));
-    int *counts = malloc(n * sizeof(int));
-    
-    for (int i = 0; i < n; i++) {
-        descendants[i].words = all_bits + (i * num_words);
-        descendants[i].num_words = num_words;
-    }
-    
-    // Process in order
-    for (int i = 0; i < n; i++) {
-        node *cur = &g->nodes[i];
-        uint64_t *my_words = descendants[i].words;
-        
-        for (edge *e = cur->outgoing_head; e != NULL; e = e->next_out) {
-            int child_idx = e->target->idx;
-            
-            // Set bit for child
-            my_words[WORD_INDEX(child_idx)] |= (1ULL << BIT_OFFSET(child_idx));
-            
-            // Prefetch child's bitset
-            __builtin_prefetch(descendants[child_idx].words, 0, 3);
-            
-            // Union operation
-            const uint64_t *child_words = descendants[child_idx].words;
-            for (int j = 0; j < num_words; j++) {
-                my_words[j] |= child_words[j];
-            }
-        }
-        
-        // Count using popcount
-        int count = 0;
-        for (int j = 0; j < num_words; j++) {
-            count += __builtin_popcountll(my_words[j]);
-        }
-        counts[i] = count;
-    }
-    
-    free(all_bits);
-    free(descendants);
-    
-    return counts;
-}
-
-
-
-
-
-
-
-
-
 void compute_prios(graph *g) {
-  clock_t start;
-  clock_t end;
-
-  start = clock();
-  int *counts = compute_descendant_counts_optimized(g);
-  end = clock();
-  printf("_optimized: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
+  int *maxpaths = compute_maxpaths(g);
   for (int i = 0; i < g->size; i++) {
-    g->nodes[i].prio = counts[i];
+    g->nodes[i].prio = maxpaths[i];
   }
-  
+  free(maxpaths);
+}
+
+void schedule(graph *g) {
+  int sz = g->size;
+
+  // Initialize the ready set
+  ready_set ready = {0};
+  init_ready_set(&ready, sz);
+
+  // Put all leaves in ready set
+  for (int i = 0; i < sz; i++) {
+    node *n = &g->nodes[i];
+    if (n->numedges == 0) {
+      ready_add(&ready, n);
+    }
+  }
+
+  // Initialize active set
+  node_list active = {0};
+  init_node_list(&active, sz);
+
+  int cycle = 1;
+
+  // For each node, stores cycle in which it retires
+  int *endcycles = Malloc(sz * sizeof(int));
+
+  // Ensures both FUs don't perform output in same cycle
+  bool output_used;
+
+  while (!ready_is_empty(&ready) || !list_is_empty(&active)) {
+    output_used = false;
+
+    // Select operations for FUs
+    node *f0 = pop_for_f0(&ready, &output_used);
+    if (f0 != NULL) {
+      endcycles[f0->idx] = cycle + latencies[f0->op->opcode];
+      list_add(&active, f0, ACTIVE);
+    }
+
+    node *f1 = pop_for_f1(&ready, &output_used);
+    if (f1 != NULL) {
+      endcycles[f1->idx] = cycle + latencies[f1->op->opcode];
+      list_add(&active, f1, ACTIVE);
+    }
+
+    print_ops(f0, f1);
+
+    cycle++;
+
+    /* Retire completed ops and update ready list */
+    for (int i = 0; i < active.size; i++) {
+      node *n = active.nodes[i];
+
+      // Check if n retired
+      if (endcycles[n->idx] == cycle) {
+        n->stat = RETIRED;
+        list_remove_at(&active, i--);
+      } else if (n->op->opcode != LOAD && n->op->opcode != STORE) {
+        // Memop means need to check for early releases
+        continue;
+      }
+
+      // Check readiness of all ops that depend on n
+      release_ready_parents(g, n, &ready);
+    }
+  }
+
+  free(endcycles);
+  free_ready_set(&ready);
+  free_node_list(&active);
 }
 
 void handle_def(int vr, node *n, node **vr_to_node) { vr_to_node[vr] = n; }
 
-void handle_use(int vr, node *n, node **vr_to_node) {
-  insert_edge(n, vr_to_node[vr], DATA);
+void handle_use(int vr, node *n, node **vr_to_node, int *edgeidx,
+                int *parent_cts) {
+  insert_edge(n, vr_to_node[vr], (*edgeidx)++, DATA);
+  parent_cts[vr_to_node[vr]->idx]++;
 }
 
 void add_antideps_load(node *n, node *last_store, node **reads_sls,
-                       int *reads_end) {
+                       int *reads_end, int *edgeidx, int *parent_cts) {
   if (last_store != NULL) {
     // Conflict edge to most recent store
-    insert_edge(n, last_store, CONFLICT);
+    insert_edge(n, last_store, (*edgeidx)++, CONFLICT);
+    parent_cts[last_store->idx]++;
   }
   reads_sls[(*reads_end)++] = n;
 }
 
 void add_antideps_output(node *n, node *last_store, node **last_outputp,
-                         node **reads_sls, int *reads_end) {
+                         node **reads_sls, int *reads_end, int *edgeidx,
+                         int *parent_cts) {
   if (last_store != NULL) {
     // Conflict edge to most recent store
-    insert_edge(n, last_store, CONFLICT);
+    insert_edge(n, last_store, (*edgeidx)++, CONFLICT);
+    parent_cts[last_store->idx]++;
   }
   reads_sls[(*reads_end)++] = n;
 
   node *last_output = *last_outputp;
   if (last_output != NULL) {
     // Serialization edge to most recent output
-    insert_edge(n, last_output, SERIAL);
+    insert_edge(n, last_output, (*edgeidx)++, SERIAL);
+    parent_cts[last_output->idx]++;
   }
 
   *last_outputp = n;
 }
 
 void add_antideps_store(node *n, node **last_storep, node **reads_sls,
-                        int *reads_end) {
+                        int *reads_end, int *edgeidx, int vr1, int vr3,
+                        int *parent_cts) {
   node *last_store = *last_storep;
 
   if (last_store != NULL) {
     // Serialization edge to most recent store
-    insert_edge(n, last_store, SERIAL);
+    insert_edge(n, last_store, (*edgeidx)++, SERIAL);
+    parent_cts[last_store->idx]++;
   }
 
   // Serialization edges to all loads & ouputs since last store (or since
   // beginning)
   for (int i = 0; i < *reads_end; i++) {
-    node *target = reads_sls[i];
-    if (!has_target(n, target)) {
-      insert_edge(n, target, SERIAL);
+    record_t *op = reads_sls[i]->op;
+    int targ_def_vr = op->operand3.virtual;
+    if (op->opcode != LOAD || (vr1 != targ_def_vr && vr3 != targ_def_vr)) {
+      insert_edge(n, reads_sls[i], (*edgeidx)++, SERIAL);
+      parent_cts[reads_sls[i]->idx]++;
     }
   }
 
@@ -286,4 +311,66 @@ void add_antideps_store(node *n, node **last_storep, node **reads_sls,
 
   // Update last store value
   *last_storep = n;
+}
+
+void print_ops(node *f0, node *f1) {
+  printf("[ ");
+  if (f0) {
+    fprintop(stdout, f0->op);
+  } else {
+    printf("nop");
+  }
+
+  printf(" ; ");
+
+  if (f1) {
+    fprintop(stdout, f1->op);
+  } else {
+    printf("nop");
+  }
+
+  printf(" ]\n");
+}
+
+bool node_is_ready(graph *g, node *n) {
+  for (int i = 0; i < n->numedges; i++) {
+    edgetype et = n->edgetypes[i];
+
+    int child_idx = n->targets[i];
+    node *child = &g->nodes[child_idx];
+
+    if (child->stat != RETIRED && !(et == SERIAL && child->stat == ACTIVE)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void pactive(node_list *active, int *endcycles) {
+  printf("[");
+  for (int i = 0; i < active->size; i++) {
+    node *n = active->nodes[i];
+    printf("(%d, %d)", n->op->line, endcycles[n->idx]);
+
+    if (i < active->size - 1) {
+      printf(", ");
+    }
+  }
+  printf("]\n");
+}
+
+void release_ready_parents(graph *g, node *n, ready_set *ready) {
+  for (int i = 0; i < n->numparents; i++) {
+    /* If we didn't retire n, we're only interested in parents with a serial
+     * edge. Parents with non-serial edges to n are plainly unready. */
+    if (n->stat == ACTIVE && n->partypes[i] != SERIAL) {
+      continue;
+    }
+
+    node *n_parent = &g->nodes[n->parents[i]];
+
+    if (n_parent->stat == UNREADY && node_is_ready(g, n_parent)) {
+      ready_add(ready, n_parent);
+    }
+  }
 }

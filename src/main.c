@@ -4,9 +4,15 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <unistd.h>
 
-#define TEST (true)
+#define TIME (false)
+
+/* Timing template */
+// clock_t start = clock();
+// clock_t end = clock();
+// printf("Time: %.3f\n", (double)(end - start) / CLOCKS_PER_SEC);
 
 // Define the opcodes array (declared as extern in operation.h)
 char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
@@ -15,6 +21,7 @@ char *opcodes[11] = {"load", "store",  "loadI",  "add",    "sub",
 void print_usage();
 
 int main(int argc, char **argv) {
+
   // Option character
   int c;
 
@@ -75,20 +82,23 @@ int main(int argc, char **argv) {
   // Rename input block
   rename_registers(block);
 
+  // Create dependency graph
   graph *g = compute_dg(block);
 
+  // Compute priorities
   compute_prios(g);
 
   if (dot_flag) {
     make_dotfile(g, filename);
   }
 
-  if (TEST) {
-  }
+  // Schedule!
+  schedule(g);
 
   free_parser();
   free_graph(g);
   fclose(file);
+
   return 0;
 }
 

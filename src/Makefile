@@ -1,7 +1,7 @@
 CC      = gcc
-CFLAGS  = -march=native -funroll-loops -ffast-math -Wall -Wextra -g -O3
+CFLAGS  = -Wall -Wextra -g -O3
 
-SRCS    = main.c parser.c renamer.c scheduler.c graph.c block.c
+SRCS    = main.c parser.c renamer.c scheduler.c graph.c block.c sets.c memwrap.c
 EXEC 	= schedule
 
 all: build

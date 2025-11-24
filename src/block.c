@@ -1,8 +1,6 @@
 #include "block.h"
 #include <stdio.h>
 
-// #define SIZE 2000
-
 struct block {
   void *start;
   uintptr_t end;
@@ -34,6 +32,8 @@ blocklist *new_blocklist(size_t elsize, size_t blksize) {
   return bl;
 }
 
+
+/* Creates a new memory block. */
 void new_block(blocklist *bl, bool zerout) {
   size_t blksize = bl->blksize * bl->elsize;
 

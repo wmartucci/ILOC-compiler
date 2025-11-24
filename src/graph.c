@@ -1,13 +1,13 @@
 #include "graph.h"
 #include "block.h"
+#include "memwrap.h"
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+int latencies[10] = {6, 6, 1, 1, 1, 3, 1, 1, 1, 1};
 char *edgetypes[3] = {"Data", "Conflict", "Serial"};
 
-blocklist *bl;
 int insert_idx = 0;
 
 graph *init_graph(int size) {
@@ -18,51 +18,67 @@ graph *init_graph(int size) {
   }
 
   graph->size = size;
-  bl = new_blocklist(sizeof(edge), 2000);
+
+  // Initialize all nodes to zero (sets pointers to NULL)
+  memset(graph->nodes, 0, size * sizeof(node));
 
   return graph;
 }
 
-void free_graph(graph *graph) {
-  /* Free nodes */
-  free(graph);
+void free_graph(graph *g) {
+  for (int i = 0; i < g->size; i++) {
+    free(g->nodes[i].targets);
+    free(g->nodes[i].parents);
+    free(g->nodes[i].edgetypes);
+    free(g->nodes[i].partypes);
+  }
 
-  free_blocklist(bl);
+  /* Free nodes */
+  free(g);
 }
 
-void insert_edge(node *src, node *snk, edgetype type) {
-  edge *e = balloc(bl, false);
-  e->source = src;
-  e->target = snk;
-  e->type = type;
+void alloc_edges(node *n, int ct) {
+  n->numedges = ct;
+  n->targets = malloc(ct * sizeof(int));
+  n->edgetypes = malloc(ct * sizeof(edgetype));
 
-  e->next_out = src->outgoing_head;
-  src->outgoing_head = e;
+  if (!n->targets || !n->edgetypes) {
+    perror("malloc");
+    exit(1);
+  }
+}
 
-  e->next_in = snk->incoming_head;
-  snk->incoming_head = e;
+void alloc_parents(node *n, int ct) {
+  n->numparents = ct;
+  n->parents = malloc(ct * sizeof(int));
+  n->partypes = malloc(ct * sizeof(edgetype));
+
+  if (!n->parents || !n->partypes) {
+    perror("malloc");
+    exit(1);
+  }
+}
+
+void insert_edge(node *src, node *snk, int idx, edgetype type) {
+  src->targets[idx] = snk->idx;
+  src->edgetypes[idx] = type;
 }
 
 node *insert_node(graph *g, record_t *op, int idx) {
   node *n = &g->nodes[insert_idx++];
 
+  n->numedges = 0;
+  n->targets = 0;
+  n->edgetypes = NULL;
+  n->numparents = 0;
+  n->parents = NULL;
+  n->partypes = NULL;
   n->idx = idx;
   n->op = op;
   n->stat = UNREADY;
   n->prio = 0;
-  n->outgoing_head = NULL;
-  n->incoming_head = NULL;
 
   return n;
-}
-
-bool has_target(node *n, node *target) {
-  for (edge *e = n->outgoing_head; e != NULL; e = e->next_out) {
-    if (e->target == target) {
-      return true;
-    }
-  }
-  return false;
 }
 
 issue_delay delay(edgetype t) { return t == SERIAL ? ON_ISSUE : ON_RETIRE; }
@@ -143,20 +159,22 @@ void make_dotfile(graph *graph, char *filename) {
   }
 
   // Edges
-  int snk_opnum;
   edgetype et;
+  node *snk;
 
   for (int i = 0; i < graph->size; i++) {
     n = graph->nodes[i];
     opnum = n.op->line;
 
-    for (edge *e = n.outgoing_head; e != NULL; e = e->next_out) {
-      snk_opnum = e->target->op->line;
-      et = e->type;
+    for (int j = 0; j < n.numedges; j++) {
+      snk = &graph->nodes[n.targets[j]];
 
-      fprintf(file, "%d -> %d [label = \"%s", opnum, snk_opnum, edgetypes[et]);
+      et = n.edgetypes[j];
+
+      fprintf(file, "%d -> %d [label = \"%s", opnum, snk->op->line,
+              edgetypes[et]);
       if (et == DATA) {
-        fprintf(file, ", vr%d", e->target->op->operand3.virtual);
+        fprintf(file, ", vr%d", snk->op->operand3.virtual);
       }
       fprintf(file, "\"];\n");
     }
@@ -165,4 +183,24 @@ void make_dotfile(graph *graph, char *filename) {
   fprintf(file, "}");
 
   fclose(file);
+}
+
+int *compute_maxpaths(graph *g) {
+  int n = g->size;
+
+  int *maxpaths = calloc(n, sizeof(int));
+
+  for (int i = n - 1; i >= 0; i--) {
+    node *curr = &g->nodes[i];
+    int lat = latencies[curr->op->opcode];
+
+    for (int j = 0; j < curr->numparents; j++) {
+      int currpath = lat + maxpaths[curr->parents[j]];
+      if (currpath > maxpaths[i]) {
+        maxpaths[i] = currpath;
+      }
+    }
+  }
+
+  return maxpaths;
 }
